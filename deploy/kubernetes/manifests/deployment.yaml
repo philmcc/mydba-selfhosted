@@ -1,0 +1,130 @@
+# MyDBA: exactly one container per stats database.
+#
+# replicas stays 1 and the strategy stays Recreate. Every start of MyDBA sets new
+# passwords for the logins its own programs use inside the stats database, so a
+# second container — a second replica, or a rolling update that starts the new pod
+# before the old one stops — breaks the first. Recreate stops the old pod before
+# the new one starts; expect a short gap during an update. Do not add a
+# HorizontalPodAutoscaler.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mydba
+  labels:
+    app.kubernetes.io/name: mydba
+    app.kubernetes.io/instance: mydba
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mydba
+      app.kubernetes.io/instance: mydba
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mydba
+        app.kubernetes.io/instance: mydba
+    spec:
+      # The container's settings come only from the ConfigMap and the Secret below,
+      # not from the variables Kubernetes would add for every Service in the namespace.
+      enableServiceLinks: false
+      # The entrypoint and supervisord stop the programs in turn; give them time.
+      terminationGracePeriodSeconds: 30
+      # The image runs its process supervisor as root and starts each program as
+      # its own user. It does not start as a non-root user, with a read-only root
+      # file system or with all capabilities dropped, so none of those is set
+      # here; it does start with privilege escalation turned off (docs/security.md).
+      containers:
+        - name: mydba
+          image: ghcr.io/philmcc/mydba:1.3.0-rc.1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: mydba
+            - secretRef:
+                name: mydba
+          # With TLS_CERT_FILE and TLS_KEY_FILE set, the container serves HTTPS on
+          # this port: change each probe's scheme to HTTPS.
+          #
+          # The first start and every upgrade apply MyDBA's database migrations
+          # before the web port answers: usually a minute or two, longer on a large
+          # or slow stats database. failureThreshold x periodSeconds is how long
+          # that may take: 180 x 10 s = 30 minutes. Raise failureThreshold before an
+          # upgrade that needs longer (docs/install-kubernetes.md).
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              scheme: HTTP
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 180
+          # nginx alone answers /livez, with no database: a stats database that is
+          # briefly away makes the pod not ready (readiness, /healthz) but never
+          # restarts it.
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+              scheme: HTTP
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              scheme: HTTP
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            # The built-in collector's previous pg_stat_statements counters.
+            - name: collector-state
+              mountPath: /var/lib/dbtuner-collector
+            # Files for the settings that name a path (docs/configuration.md).
+            # Uncomment the mount here and its volume below, and set the matching
+            # line in config.env.
+            # - name: stats-ca                       # STATS_DB_SSLROOTCERT
+            #   mountPath: /etc/mydba/tls/stats-ca.pem
+            #   subPath: ca.crt
+            #   readOnly: true
+            # - name: licence                        # LICENSE_FILE
+            #   mountPath: /etc/mydba/license.json
+            #   subPath: license.json
+            #   readOnly: true
+            # - name: tls                            # TLS_CERT_FILE and TLS_KEY_FILE
+            #   mountPath: /etc/mydba/tls/server
+            #   readOnly: true
+      volumes:
+        - name: collector-state
+          persistentVolumeClaim:
+            claimName: mydba-collector-state
+        # kubectl create secret generic mydba-stats-ca --from-file=ca.crt=./stats-ca.pem
+        # - name: stats-ca
+        #   secret:
+        #     secretName: mydba-stats-ca
+        #     defaultMode: 0444
+        # kubectl create secret generic mydba-licence --from-file=license.json=./license.json
+        # - name: licence
+        #   secret:
+        #     secretName: mydba-licence
+        #     defaultMode: 0444
+        # kubectl create secret tls mydba-tls --cert=./cert.pem --key=./key.pem
+        # (TLS_CERT_FILE=/etc/mydba/tls/server/tls.crt, TLS_KEY_FILE=/etc/mydba/tls/server/tls.key)
+        # - name: tls
+        #   secret:
+        #     secretName: mydba-tls
+        #     defaultMode: 0400

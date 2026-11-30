@@ -1,0 +1,17 @@
+# The built-in collector's previous pg_stat_statements counters. Without it, a new
+# pod (an upgrade, a restart) loses the interval since the last collection from the
+# per-query statistics. Everything else MyDBA keeps is in the stats database.
+# Uses the cluster's default storage class; set storageClassName to choose another.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mydba-collector-state
+  labels:
+    app.kubernetes.io/name: mydba
+    app.kubernetes.io/instance: mydba
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

@@ -1,0 +1,431 @@
+# MyDBA on Amazon ECS with Fargate: one service running one MyDBA task, against a
+# PostgreSQL stats database you provide (for example Amazon RDS).
+#
+# This template has been checked for correct structure but has not been deployed to
+# AWS by us. Treat the first deployment as a test, in a non-production account or VPC.
+# Follow docs/install-ecs.md; every setting is described in docs/configuration.md.
+#
+# What it creates: an ECS cluster, a CloudWatch Logs log group (kept when the stack is
+# deleted), a task execution role, a task role, a security group, a task definition
+# and a service. It creates no load balancer, no database and no secret: attach your
+# own internal load balancer (docs/install-ecs.md gives the target group settings) and
+# create the two Secrets Manager secrets before you create the stack.
+#
+# One MyDBA task per stats database, never two at once, including during a
+# deployment: every start rotates the passwords of the database logins MyDBA's own
+# programs use, so two tasks starting together lock each other out. DesiredCount 1,
+# MinimumHealthyPercent 0 and MaximumPercent 100 below do that. Never raise them, and
+# never add auto scaling to this service.
+#
+# Storage: nothing in the container has to survive a task replacement. Everything
+# MyDBA keeps is in the stats database. A new task starts without the built-in
+# collector's previous pg_stat_statements counters, so the per-query statistics lose
+# the interval since the last collection; the template mounts no volume for that.
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: MyDBA (self-hosted) on Amazon ECS Fargate, one task, against your own PostgreSQL stats database.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: MyDBA image }
+        Parameters: [Image]
+      - Label: { default: Network }
+        Parameters: [VpcId, PrivateSubnetIds, AllowedIngressSecurityGroupId, PublicBaseUrl]
+      - Label: { default: Stats database }
+        Parameters:
+          - StatsDatabaseHost
+          - StatsDatabasePort
+          - StatsDatabaseName
+          - StatsDatabaseUser
+          - StatsDatabasePasswordSecretArn
+          - StatsDatabaseSecurityGroupId
+          - StatsDatabaseSslMode
+          - StatsDatabaseSslRootCert
+          - SelfMonitorStatsDatabase
+          - AdoptExistingRoles
+      - Label: { default: First administrator }
+        Parameters: [AdminEmail, AdminPasswordSecretArn]
+      - Label: { default: Operations }
+        Parameters: [EnableExecuteCommand]
+
+Parameters:
+  Image:
+    Type: String
+    Default: 'ghcr.io/philmcc/mydba:1.3.0-rc.1'
+    Description: The MyDBA image with its version. Change it to upgrade (docs/upgrading.md).
+    MinLength: 1
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The VPC the task runs in.
+
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >-
+      Private subnets for the task. They need a route to the image registry, Secrets
+      Manager, CloudWatch Logs and (for ECS Exec) Systems Manager, and to the stats database.
+
+  StatsDatabaseHost:
+    Type: String
+    MinLength: 1
+    Description: Host name of the PostgreSQL server holding the stats database (STATS_DB_HOST).
+
+  StatsDatabasePort:
+    Type: Number
+    Default: 5432
+    MinValue: 1
+    MaxValue: 65535
+    Description: Port of the stats database server (STATS_DB_PORT).
+
+  StatsDatabaseName:
+    Type: String
+    MinLength: 1
+    Description: The stats database, used by MyDBA alone (STATS_DB_NAME).
+
+  StatsDatabaseUser:
+    Type: String
+    MinLength: 1
+    Description: The role that owns the stats database and has CREATEROLE (STATS_DB_USER).
+
+  StatsDatabasePasswordSecretArn:
+    Type: String
+    AllowedPattern: '^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$'
+    ConstraintDescription: must be the full ARN of a Secrets Manager secret.
+    Description: >-
+      Full ARN of the Secrets Manager secret whose value is the stats database role's
+      password, as plain text (STATS_DB_PASSWORD).
+
+  StatsDatabaseSecurityGroupId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(sg-[0-9a-f]+)?$'
+    ConstraintDescription: must be empty or a security group ID (sg-...).
+    Description: >-
+      The stats database's security group. When given, the stack adds one rule to it
+      letting the MyDBA task reach StatsDatabasePort, and removes that rule when the
+      stack is deleted. Empty to manage that rule yourself.
+
+  StatsDatabaseSslMode:
+    Type: String
+    Default: require
+    AllowedValues: [disable, allow, prefer, require, verify-ca, verify-full]
+    Description: >-
+      How connections to the stats database use TLS (STATS_DB_SSLMODE). verify-ca and
+      verify-full also need StatsDatabaseSslRootCert.
+
+  StatsDatabaseSslRootCert:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(/[A-Za-z0-9._/-]+)?$'
+    ConstraintDescription: must be empty or an absolute path inside the container.
+    Description: >-
+      Path, inside the container, of the CA certificate that signed the stats database
+      server's certificate (STATS_DB_SSLROOTCERT). Empty for none. The file must be in
+      the image you run (docs/install-ecs.md).
+
+  SelfMonitorStatsDatabase:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Whether MyDBA monitors its own stats database server (SELF_MONITOR_STATS_DB).
+
+  AdoptExistingRoles:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      'true' lets a first start take over MyDBA's role names when they already exist on
+      the stats database server (MYDBA_ADOPT_EXISTING_ROLES): only for roles left by a
+      removed MyDBA installation, or a restore's preparation start. Set it back to
+      'false' afterwards (docs/configuration.md).
+
+  AdminEmail:
+    Type: String
+    MinLength: 3
+    Description: The first administrator's email address, used on the first start only (ADMIN_EMAIL).
+
+  AdminPasswordSecretArn:
+    Type: String
+    AllowedPattern: '^(arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+)?$'
+    ConstraintDescription: must be empty or the full ARN of a Secrets Manager secret.
+    Description: >-
+      Full ARN of the Secrets Manager secret whose value is the first administrator's
+      password, at least 12 characters, as plain text (ADMIN_PASSWORD). Required when you
+      create the stack (the first start stops without it). Read on the first start only:
+      set it to empty after you have signed in, then delete the secret.
+
+  PublicBaseUrl:
+    Type: String
+    AllowedPattern: '^https?://[^\s]+$'
+    ConstraintDescription: must start with http:// or https://.
+    Description: The address your users type to reach MyDBA, for example https://mydba.example.com (PUBLIC_BASE_URL).
+
+  AllowedIngressSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: >-
+      The only security group allowed to reach MyDBA's port 8080, normally your internal
+      load balancer's. Nothing else can connect.
+
+  EnableExecuteCommand:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      ECS Exec into the task. Needed to run mydba-selfcheck and mydba-admin
+      reset-password (docs/install-ecs.md).
+
+Conditions:
+  HasAdminPasswordSecret: !Not [!Equals [!Ref AdminPasswordSecretArn, '']]
+  HasStatsDatabaseSslRootCert: !Not [!Equals [!Ref StatsDatabaseSslRootCert, '']]
+  AdoptsExistingRoles: !Equals [!Ref AdoptExistingRoles, 'true']
+  ExecuteCommandEnabled: !Equals [!Ref EnableExecuteCommand, 'true']
+  AllowStatsDatabaseIngress: !Not [!Equals [!Ref StatsDatabaseSecurityGroupId, '']]
+
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    # Kept when the stack is deleted, so the logs of a failed or removed stack can
+    # still be read. It has no fixed name (CloudFormation names it, see the
+    # LogGroupName output), so creating a stack with the same name again never
+    # collides with a log group a previous stack left behind.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RetentionInDays: 30
+
+  # Used by ECS itself to start the task: pull the image, write the log stream, and
+  # read the two secrets it injects into the container. Nothing in the container
+  # runs with this role.
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy'
+      Policies:
+        - PolicyName: read-mydba-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref StatsDatabasePasswordSecretArn
+                  - !If [HasAdminPasswordSecret, !Ref AdminPasswordSecretArn, !Ref AWS::NoValue]
+              # If a secret is encrypted with your own KMS key rather than the AWS
+              # managed key, also allow kms:Decrypt on that key here.
+
+  # The role the container's programs run with.
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ecs-exec
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"
+        # Off by default. To collect logs and metrics from an RDS or Aurora server
+        # with this role instead of stored access keys, remove the leading "# " from
+        # the block below (it is the policy in the collector's AWS RDS/Aurora set-up
+        # guide), narrow the Resource lines to your instances, and update the stack.
+        # The cluster statement is needed for Aurora cluster endpoints only.
+        # - PolicyName: rds-and-cloudwatch-collection
+        #   PolicyDocument:
+        #     Version: "2012-10-17"
+        #     Statement:
+        #       - Effect: Allow
+        #         Action:
+        #           - rds:DescribeDBLogFiles
+        #           - rds:DownloadDBLogFilePortion
+        #         Resource: !Sub 'arn:${AWS::Partition}:rds:*:${AWS::AccountId}:db:*'
+        #       - Effect: Allow
+        #         Action:
+        #           - rds:DescribeDBClusters
+        #         Resource: !Sub 'arn:${AWS::Partition}:rds:*:${AWS::AccountId}:cluster:*'
+        #       - Effect: Allow
+        #         Action:
+        #           - cloudwatch:GetMetricData
+        #         Resource: "*"
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MyDBA task. Port 8080 from the allowed security group only.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: MyDBA web interface, from the allowed security group only
+          IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref AllowedIngressSecurityGroupId
+      # No egress rules are listed, so all outbound traffic is allowed: the task
+      # reaches the stats database, the servers you monitor, and only the alert
+      # channels, AI provider and AWS APIs you set up.
+
+  # Optional: lets the task reach the stats database, on the database's own
+  # security group. Only this one rule is added there.
+  StatsDatabaseIngressFromMyDBA:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: AllowStatsDatabaseIngress
+    Properties:
+      Description: MyDBA task to its stats database
+      GroupId: !Ref StatsDatabaseSecurityGroupId
+      IpProtocol: tcp
+      FromPort: !Ref StatsDatabasePort
+      ToPort: !Ref StatsDatabasePort
+      SourceSecurityGroupId: !Ref SecurityGroup
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${AWS::StackName}-mydba'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      # 1 vCPU with 2 GB is the smallest memory Fargate offers with 1 vCPU.
+      Cpu: '1024'
+      Memory: '2048'
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: X86_64
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: mydba
+          Image: !Ref Image
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8080
+              Protocol: tcp
+          Environment:
+            - { Name: STATS_DB_HOST, Value: !Ref StatsDatabaseHost }
+            - { Name: STATS_DB_PORT, Value: !Ref StatsDatabasePort }
+            - { Name: STATS_DB_NAME, Value: !Ref StatsDatabaseName }
+            - { Name: STATS_DB_USER, Value: !Ref StatsDatabaseUser }
+            - { Name: STATS_DB_SSLMODE, Value: !Ref StatsDatabaseSslMode }
+            - !If
+              - HasStatsDatabaseSslRootCert
+              - { Name: STATS_DB_SSLROOTCERT, Value: !Ref StatsDatabaseSslRootCert }
+              - !Ref AWS::NoValue
+            - { Name: SELF_MONITOR_STATS_DB, Value: !Ref SelfMonitorStatsDatabase }
+            - !If
+              - AdoptsExistingRoles
+              - { Name: MYDBA_ADOPT_EXISTING_ROLES, Value: 'true' }
+              - !Ref AWS::NoValue
+            - { Name: ADMIN_EMAIL, Value: !Ref AdminEmail }
+            - { Name: PUBLIC_BASE_URL, Value: !Ref PublicBaseUrl }
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+          # Passwords come from Secrets Manager by ARN, never as plain values.
+          Secrets:
+            - { Name: STATS_DB_PASSWORD, ValueFrom: !Ref StatsDatabasePasswordSecretArn }
+            - !If
+              - HasAdminPasswordSecret
+              - { Name: ADMIN_PASSWORD, ValueFrom: !Ref AdminPasswordSecretArn }
+              - !Ref AWS::NoValue
+          # The image's own HEALTHCHECK command, on /livez instead of /healthz, over
+          # http and then https (-k: with TLS on, the certificate is yours, not one
+          # for 127.0.0.1). /livez is answered by the web server alone. /healthz also
+          # goes through the API to the stats database, and an unhealthy container is
+          # replaced: each replacement rotates the internal passwords and starts again
+          # against a database that may still be away. A stats database outage must
+          # not replace the task (the Kubernetes liveness probe uses /livez for the
+          # same reason).
+          #
+          # The timings are NOT the image's. Under an ECS service an unhealthy
+          # container is stopped and replaced, and nothing answers /livez until
+          # every database migration has been applied, which on a first start or an
+          # upgrade can take minutes. Failures in the first StartPeriod do not count;
+          # after it, Retries failures in a row, Interval apart, mark the container
+          # unhealthy. So a start may take StartPeriod + Interval x Retries =
+          # 300 + 30 x 10 = 600 seconds (ten minutes) before ECS replaces the task.
+          # 300 and 10 are ECS's maximums for StartPeriod and Retries; to allow
+          # longer, raise Interval (60 gives 300 + 60 x 10 = 900 seconds).
+          HealthCheck:
+            Command:
+              - CMD-SHELL
+              - 'curl -fsSk "http://127.0.0.1:${PORT}/livez" || curl -fsSk "https://127.0.0.1:${PORT}/livez" || exit 1'
+            Interval: 30
+            Timeout: 10
+            Retries: 10
+            StartPeriod: 300
+          # The container stops its programs in turn; give it time.
+          StopTimeout: 30
+          LinuxParameters:
+            InitProcessEnabled: true
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: mydba
+
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      # One task. Never more, and never two at once during a deployment: the old
+      # task stops before the new one starts.
+      DesiredCount: 1
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker:
+          Enable: true
+          # No automatic rollback: an older image cannot run on a stats database a
+          # newer image has already migrated. Going back to an older image means
+          # restoring the stats database from a backup (docs/backup-and-restore.md).
+          Rollback: false
+      # No HealthCheckGracePeriodSeconds: ECS accepts it only on a service with a
+      # load balancer, and this template creates none. When you attach one, add
+      # HealthCheckGracePeriodSeconds: 600 next to LoadBalancers (docs/install-ecs.md).
+      EnableExecuteCommand: !If [ExecuteCommandEnabled, true, false]
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Ref PrivateSubnetIds
+          SecurityGroups: [!Ref SecurityGroup]
+      # Makes the service wait for the stats database rule above when the stack
+      # creates it, so the first task can reach the database. (A DependsOn cannot
+      # name a resource whose condition may be false.)
+      Tags:
+        - Key: mydba-stats-database-rule
+          Value: !If [AllowStatsDatabaseIngress, !Ref StatsDatabaseIngressFromMyDBA, not-managed-by-this-stack]
+
+Outputs:
+  ServiceName:
+    Description: The ECS service running MyDBA.
+    Value: !GetAtt Service.Name
+  ClusterName:
+    Description: The ECS cluster.
+    Value: !Ref Cluster
+  LogGroupName:
+    Description: The CloudWatch Logs log group holding MyDBA's log. Kept when the stack is deleted.
+    Value: !Ref LogGroup
+  SecurityGroupId:
+    Description: >-
+      The MyDBA task's security group. Allow it on the stats database's security group
+      (and on the servers you monitor) for the PostgreSQL port.
+    Value: !Ref SecurityGroup

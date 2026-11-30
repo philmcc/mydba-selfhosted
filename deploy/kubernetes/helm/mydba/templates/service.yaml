@@ -1,0 +1,15 @@
+# Inside the cluster only: no LoadBalancer, no NodePort. Never expose MyDBA to the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mydba.fullname" . }}
+  labels:
+    {{- include "mydba.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "mydba.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,60 @@
+# For a trial only: the database in this file is not backed up and its password
+# is in the file.
+#
+# MyDBA together with a throwaway PostgreSQL container for its stats database.
+# docs/install-docker-compose.md "Trying it in five minutes" shows how to run it.
+# For real use, install with compose.yml against a stats database you run and
+# back up.
+#
+#   MYDBA_IMAGE              the MyDBA image, with its version (required)
+#   MYDBA_PORT               the port on 127.0.0.1 MyDBA answers on (default 8080)
+#   MYDBA_EVAL_POSTGRES_IMAGE  the PostgreSQL image for the stats database
+
+services:
+  stats-db:
+    image: ${MYDBA_EVAL_POSTGRES_IMAGE:-postgres:18}
+    environment:
+      POSTGRES_USER: mydba
+      POSTGRES_PASSWORD: mydba-trial-password
+      POSTGRES_DB: mydba
+      # One data directory inside the named volume, whichever PostgreSQL version
+      # the image is (14 to 17 and 18 expect different mount points).
+      PGDATA: /var/lib/postgresql/mydba-trial/data
+    volumes:
+      - mydba-trial-stats-data:/var/lib/postgresql/mydba-trial
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mydba -d mydba"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # One MyDBA container per stats database. Do not scale this service.
+  mydba:
+    image: ${MYDBA_IMAGE:?set MYDBA_IMAGE to the MyDBA image with its version}
+    depends_on:
+      stats-db:
+        condition: service_healthy
+    environment:
+      STATS_DB_HOST: stats-db
+      STATS_DB_NAME: mydba
+      STATS_DB_USER: mydba
+      STATS_DB_PASSWORD: mydba-trial-password
+      # disable: the database is a throwaway container on this file's own private
+      # network, reached by no other machine. Against a real stats database, use
+      # verify-full with STATS_DB_SSLROOTCERT when the connection leaves the host.
+      STATS_DB_SSLMODE: disable
+      # Read only on the first start. Sign in, change the password in Settings.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-trial-password}
+      ORGANIZATION_NAME: MyDBA trial
+    ports:
+      # Loopback only: never publish this port to the internet.
+      - "127.0.0.1:${MYDBA_PORT:-8080}:8080"
+    volumes:
+      - mydba-trial-collector-state:/var/lib/dbtuner-collector
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  mydba-trial-stats-data:
+  mydba-trial-collector-state:

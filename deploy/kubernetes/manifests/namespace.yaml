@@ -1,0 +1,8 @@
+# Not applied by kustomization.yaml: the guide creates the namespace with
+# `kubectl create namespace` and applies everything else into it with
+# `kubectl apply -n <namespace> -k`. Keep this file if you manage namespaces as
+# files; change the name to yours and apply it once with `kubectl apply -f`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mydba

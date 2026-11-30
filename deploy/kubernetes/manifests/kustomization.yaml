@@ -1,0 +1,28 @@
+# MyDBA on Kubernetes, plain manifests. Apply into a namespace you created:
+#
+#   kubectl apply -n <namespace> -k deploy/kubernetes/manifests
+#
+# Not listed here, on purpose:
+#   secret.example.yaml  the real Secret "mydba" is created from your shell, so
+#                        applying never replaces it with example values
+#   namespace.yaml       the namespace is created before applying
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+
+# The ConfigMap "mydba", from config.env. After editing config.env, apply again and
+# run `kubectl rollout restart deployment/mydba`: MyDBA reads its settings when the
+# container starts.
+configMapGenerator:
+  - name: mydba
+    envs:
+      - config.env
+    options:
+      disableNameSuffixHash: true
+      labels:
+        app.kubernetes.io/name: mydba
+        app.kubernetes.io/instance: mydba

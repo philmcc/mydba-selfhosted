@@ -1,0 +1,11 @@
+# Files the install guides have you create next to these deployment files. They hold
+# your passwords, keys or licence: keep them out of version control.
+.env
+.env.bak
+my-values.yaml
+my-parameters.json
+*.pem
+*.key
+license.json
+mydba-trial/
+mydba-backup-*/

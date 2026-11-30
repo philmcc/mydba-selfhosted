@@ -1,0 +1,18 @@
+[
+  { "ParameterKey": "Image", "ParameterValue": "ghcr.io/philmcc/mydba:1.3.0-rc.1" },
+  { "ParameterKey": "VpcId", "ParameterValue": "vpc-0123456789abcdef0" },
+  { "ParameterKey": "PrivateSubnetIds", "ParameterValue": "subnet-0123456789abcdef0,subnet-0fedcba9876543210" },
+  { "ParameterKey": "AllowedIngressSecurityGroupId", "ParameterValue": "sg-0123456789abcdef0" },
+  { "ParameterKey": "PublicBaseUrl", "ParameterValue": "https://mydba.example.com" },
+  { "ParameterKey": "StatsDatabaseHost", "ParameterValue": "mydba-stats.abcdefghijkl.eu-west-1.rds.amazonaws.com" },
+  { "ParameterKey": "StatsDatabasePort", "ParameterValue": "5432" },
+  { "ParameterKey": "StatsDatabaseName", "ParameterValue": "mydba_stats" },
+  { "ParameterKey": "StatsDatabaseUser", "ParameterValue": "mydba" },
+  { "ParameterKey": "StatsDatabasePasswordSecretArn", "ParameterValue": "arn:aws:secretsmanager:eu-west-1:123456789012:secret:mydba/stats-db-password-AbCdEf" },
+  { "ParameterKey": "StatsDatabaseSecurityGroupId", "ParameterValue": "sg-0fedcba9876543210" },
+  { "ParameterKey": "StatsDatabaseSslMode", "ParameterValue": "require" },
+  { "ParameterKey": "AdminEmail", "ParameterValue": "admin@example.com" },
+  { "ParameterKey": "AdminPasswordSecretArn", "ParameterValue": "arn:aws:secretsmanager:eu-west-1:123456789012:secret:mydba/admin-password-GhIjKl" },
+  { "ParameterKey": "AdoptExistingRoles", "ParameterValue": "false" },
+  { "ParameterKey": "EnableExecuteCommand", "ParameterValue": "true" }
+]

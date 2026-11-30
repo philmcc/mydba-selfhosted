@@ -1,0 +1,167 @@
+# First steps
+
+What to do after MyDBA has started: sign in, add the first server to monitor, invite
+the people who will use it, and set up alerts and how long history is kept.
+
+## Sign in
+
+Open MyDBA's address in a browser (with the Docker Compose install, <http://127.0.0.1:8080>
+on the Docker host, or the port you set in `MYDBA_PORT`). Sign in with the `ADMIN_EMAIL`
+and `ADMIN_PASSWORD` the container was first started with.
+
+Then:
+
+1. Open the user menu and choose **Change my password**. Passwords are at least 12
+   characters.
+2. Remove `ADMIN_PASSWORD` from the container's settings. It is read only on the first
+   start, while no user exists; a restart never resets a password
+   ([Configuration](configuration.md#first-start-only)).
+
+Until a server has been added, the Dashboard shows **Welcome to MyDBA** with two buttons:
+**Add your first server** and **Install a licence**.
+
+## Add your first server
+
+Choose **Add your first server** on the Dashboard, or **Monitoring Targets** in the
+sidebar and then **Add Connection**.
+
+1. Create a database user for MyDBA on the PostgreSQL server you want to monitor. The
+   dialog's **Database user for monitoring** section has the SQL and a **Copy** button.
+   Run it as a superuser on that server, with your own password in place of
+   `CHOOSE_A_STRONG_PASSWORD`:
+
+   ```sql
+   -- Run as a superuser on each PostgreSQL instance you want to monitor.
+   CREATE ROLE mydba_collector LOGIN PASSWORD 'CHOOSE_A_STRONG_PASSWORD';
+
+   -- Grant the built-in monitoring role (PostgreSQL 10+).
+   -- Read access to pg_stat_* views, settings, and statistics.
+   GRANT pg_monitor TO mydba_collector;
+
+   -- Allow the user to connect to each database you want to monitor.
+   -- Repeat the GRANT CONNECT for every database listed in connections.yaml.
+   GRANT CONNECT ON DATABASE postgres TO mydba_collector;
+   -- GRANT CONNECT ON DATABASE app_db  TO mydba_collector;
+
+   -- Self-check — run this last; every row should say PASS.
+   SELECT 'role exists' AS check,
+          CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mydba_collector')
+               THEN 'PASS' ELSE 'FAIL - run the CREATE ROLE above' END AS result
+   UNION ALL
+   SELECT 'pg_monitor granted',
+          CASE WHEN EXISTS (
+                 SELECT 1 FROM pg_auth_members m
+                 JOIN pg_roles granted ON granted.oid = m.roleid
+                 JOIN pg_roles grantee ON grantee.oid = m.member
+                 WHERE granted.rolname = 'pg_monitor' AND grantee.rolname = 'mydba_collector')
+               THEN 'PASS' ELSE 'FAIL - run GRANT pg_monitor above' END
+   UNION ALL
+   SELECT 'pg_stat_statements loaded',
+          CASE WHEN current_setting('shared_preload_libraries') LIKE '%pg_stat_statements%'
+               THEN 'PASS' ELSE 'FAIL - add to shared_preload_libraries + restart PostgreSQL (query stats stay empty until then)' END
+   UNION ALL
+   SELECT 'pg_stat_statements extension in this database',
+          CASE WHEN EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
+               THEN 'PASS' ELSE 'FAIL - CREATE EXTENSION pg_stat_statements in each monitored database' END;
+   ```
+
+   This is the dialog's text exactly. There is no `connections.yaml` with this
+   installation: grant `CONNECT` on each database you add in the dialog.
+2. In the dialog, fill in **Connection Name**, **Host**, **Port**, **Database**,
+   **Username**, **Password** and **SSL Mode**, or paste a connection string under
+   **Quick Connect**.
+3. Choose **Test Connection**. It runs from the MyDBA container, the same place MyDBA
+   collects from, so a pass means collection will work. On success it shows
+   `Connected` and the server's PostgreSQL version.
+4. Choose **Add Connection**.
+
+Free mode monitors one server; the dialog shows `Free mode: 1 server, not used yet`
+before the first one and `Free mode: 1 server, in use` after it. Your stats database,
+listed as **MyDBA stats database**, does not count. What a second server needs is in
+[Licensing](licensing.md#free-mode).
+
+## What you will see and when
+
+After **Add Connection** the dialog says `Waiting for first data` and
+`MyDBA will start collecting within a minute.` On the image this guide was checked
+against, the first data for a new server was stored 11 seconds after it was added.
+
+- **Within minutes:** the Dashboard lists the server with its health grade, and the
+  pages under **Investigate** and **Database Health** show it once you choose it in the
+  connection picker in the top bar. The Health Check is scored continuously as data
+  arrives; there is nothing to run. Query statistics need `pg_stat_statements` on the
+  monitored server (the self-check rows above).
+- **Within about five minutes:** the server appears under its own name in the
+  **AI Analysis** server picker (AI must be set up first: [AI](ai.md)).
+- **After days of history:** the rightsizing and configuration questions on the AI
+  Analysis page need 7 days of system-metric history and the capacity question 14
+  (before that they say there is not enough history, and nothing is sent); trend, drift
+  and runway insights compare against about 30 days of history.
+
+## Add people
+
+Open **Settings → Team Members** (the page is headed **Members**). Under **Add a member**
+enter the email address, an optional name and an initial password of at least 12
+characters, choose a **Role**, then choose **Create member**.
+
+- An **Administrator** manages the installation; a **Member** sees every page and the
+  current settings, but not the controls that change the licence, users, servers, alert
+  channels, AI or retention settings: only administrators see those.
+  An administrator can change a user's role on their row. Users who existed before you
+  upgraded to this version are administrators.
+- MyDBA does not send email, so give the person their initial password yourself and ask
+  them to change it with **Change my password**.
+- Changing or resetting a password ends that user's sessions and API tokens: they sign
+  in again with the new password.
+- **Disable** on a member's row stops them signing in. MyDBA always keeps at least one
+  active administrator.
+
+If nobody can sign in, see [Locked out](troubleshooting.md#locked-out).
+
+## Set up alerts
+
+Alerts always appear in MyDBA, under **Alerts** in the sidebar (tabs **Rules**,
+**History** and **Channels**). To be told outside MyDBA, add a channel on the
+**Channels** tab: **Add Channel**, then Slack, Microsoft Teams or PagerDuty. A rule
+reaches nobody until it has a channel.
+
+Each channel needs one outbound connection from the container; the form names the host
+and port as you type the address. The complete list of outbound connections is in
+[Security](security.md#outbound-connections). Use **Test** on a channel to check it;
+what each result means is in
+[Alerts are not arriving](troubleshooting.md#alerts-are-not-arriving).
+
+## Set how long history is kept
+
+Open **Settings → Data retention**.
+
+- **Detailed history**: the per-snapshot data behind the charts and tables. Default 30
+  days; choices from 7 days to 1 year.
+- **Long-term summaries**: hourly summaries used for longer time ranges. Default 90
+  days; choices from 30 days to 2 years, never shorter than detailed history.
+- PostgreSQL log lines and a few high-volume snapshot types are kept for 7 days whatever
+  you choose (listed below).
+
+These periods are fixed: the two settings do not change them.
+
+| Data | Kept for (fixed) |
+|---|---|
+| PostgreSQL log lines, settings, replication slot, schema, SSL and vacuum worker snapshots, 15-minute query latency | 7 days |
+| Minute-by-minute summaries used to detect incidents | 14 days |
+| Sign-in attempts | 14 days |
+| Collector and API-key attempt logs, EXPLAIN skip counters | 30 days |
+| Alert notification log, phantom-incident candidates, vector recall probes | 90 days |
+| Audit logs, failover events, action-item and playbook activity, daily storage history | 1 year |
+
+Choose **Save retention**. Clean-up runs every hour; lowering a period deletes the older
+rows over the following hours, a little at a time. The card shows the stats database's
+size and its largest tables. Deleted rows free space for PostgreSQL to reuse but do not
+shrink the database on disk: [Disk space](troubleshooting.md#disk-space).
+
+## Replicas
+
+Replicas are not added automatically. MyDBA monitors a replica only when you add it as a
+server with **Add Connection**, the same way as the primary, and each replica you add
+counts as a server for the licence
+([What counts as a server](licensing.md#what-counts-as-a-server)). For a primary it
+monitors, MyDBA shows the replication status that primary reports about its standbys.

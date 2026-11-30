@@ -1,0 +1,157 @@
+{{- include "mydba.validate" . -}}
+# Exactly one MyDBA container per stats database: one replica and the Recreate
+# strategy, which stops the old pod before the new one starts. Every start sets new
+# passwords for the logins MyDBA's programs use inside the stats database, so two
+# containers at once — a second replica or a rolling update — break each other.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mydba.fullname" . }}
+  labels:
+    {{- include "mydba.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "mydba.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mydba.selectorLabels" . | nindent 8 }}
+      annotations:
+        # A changed setting starts a new pod on `helm upgrade`.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The image runs its process supervisor as root and starts each program as its
+      # own user. It does not start as a non-root user, with a read-only root file
+      # system or with all capabilities dropped; it does with privilege escalation
+      # turned off (docs/security.md).
+      containers:
+        - name: mydba
+          image: {{ .Values.image.reference | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: {{ include "mydba.fullname" . }}
+            {{- if include "mydba.hasInlineSecret" . }}
+            - secretRef:
+                name: {{ include "mydba.fullname" . }}
+            {{- end }}
+            {{- with .Values.statsDatabase.existingSecret }}
+            - secretRef:
+                name: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.admin.existingSecret }}
+            - secretRef:
+                name: {{ . | quote }}
+            {{- end }}
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # Migrations run before the web port answers (first start, upgrades):
+          # startupProbe.allowanceMinutes, checked every 10 s.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              scheme: {{ include "mydba.probeScheme" . }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: {{ mul (.Values.startupProbe.allowanceMinutes | default 30) 6 }}
+          # nginx alone answers /livez: a stats database that is briefly away makes
+          # the pod not ready (readiness, /healthz), never restarts it.
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+              scheme: {{ include "mydba.probeScheme" . }}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              scheme: {{ include "mydba.probeScheme" . }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: collector-state
+              mountPath: /var/lib/dbtuner-collector
+            {{- if .Values.statsDatabase.sslRootCert.existingSecret }}
+            - name: stats-ca
+              mountPath: /etc/mydba/tls/stats-ca.pem
+              subPath: {{ .Values.statsDatabase.sslRootCert.key | default "ca.crt" | quote }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.licence.existingSecret }}
+            - name: licence
+              mountPath: /etc/mydba/license.json
+              subPath: license.json
+              readOnly: true
+            {{- end }}
+            {{- if .Values.tls.enabled }}
+            - name: tls
+              mountPath: /etc/mydba/tls/server
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: collector-state
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "mydba.fullname" . }}-collector-state
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- with .Values.statsDatabase.sslRootCert.existingSecret }}
+        - name: stats-ca
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0444
+        {{- end }}
+        {{- with .Values.licence.existingSecret }}
+        - name: licence
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0444
+        {{- end }}
+        {{- if .Values.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.existingSecret | quote }}
+            defaultMode: 0400
+        {{- end }}

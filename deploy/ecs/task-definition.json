@@ -1,0 +1,60 @@
+{
+  "family": "mydba",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "1024",
+  "memory": "2048",
+  "runtimePlatform": {
+    "operatingSystemFamily": "LINUX",
+    "cpuArchitecture": "X86_64"
+  },
+  "executionRoleArn": "arn:aws:iam::REPLACE_WITH_ACCOUNT_ID:role/REPLACE_WITH_TASK_EXECUTION_ROLE",
+  "taskRoleArn": "arn:aws:iam::REPLACE_WITH_ACCOUNT_ID:role/REPLACE_WITH_TASK_ROLE",
+  "containerDefinitions": [
+    {
+      "name": "mydba",
+      "image": "ghcr.io/philmcc/mydba:1.3.0-rc.1",
+      "essential": true,
+      "portMappings": [
+        { "containerPort": 8080, "protocol": "tcp" }
+      ],
+      "environment": [
+        { "name": "STATS_DB_HOST", "value": "REPLACE_WITH_STATS_DATABASE_HOST" },
+        { "name": "STATS_DB_PORT", "value": "5432" },
+        { "name": "STATS_DB_NAME", "value": "mydba_stats" },
+        { "name": "STATS_DB_USER", "value": "mydba" },
+        { "name": "STATS_DB_SSLMODE", "value": "require" },
+        { "name": "SELF_MONITOR_STATS_DB", "value": "true" },
+        { "name": "ADMIN_EMAIL", "value": "admin@example.com" },
+        { "name": "PUBLIC_BASE_URL", "value": "https://mydba.example.com" },
+        { "name": "AWS_REGION", "value": "REPLACE_WITH_REGION" }
+      ],
+      "secrets": [
+        { "name": "STATS_DB_PASSWORD", "valueFrom": "arn:aws:secretsmanager:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:secret:REPLACE_WITH_STATS_DB_PASSWORD_SECRET" },
+        { "name": "ADMIN_PASSWORD", "valueFrom": "arn:aws:secretsmanager:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:secret:REPLACE_WITH_ADMIN_PASSWORD_SECRET" }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "curl -fsSk \"http://127.0.0.1:${PORT}/livez\" || curl -fsSk \"https://127.0.0.1:${PORT}/livez\" || exit 1"
+        ],
+        "interval": 30,
+        "timeout": 10,
+        "retries": 10,
+        "startPeriod": 300
+      },
+      "stopTimeout": 30,
+      "linuxParameters": {
+        "initProcessEnabled": true
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/mydba/mydba",
+          "awslogs-region": "REPLACE_WITH_REGION",
+          "awslogs-stream-prefix": "mydba"
+        }
+      }
+    }
+  ]
+}

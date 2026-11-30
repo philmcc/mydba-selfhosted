@@ -1,0 +1,19 @@
+MyDBA is starting in namespace {{ .Release.Namespace }}. The first start creates its
+tables in the stats database, usually in a minute or two. Kubernetes allows it
+{{ .Values.startupProbe.allowanceMinutes | default 30 }} minutes (startupProbe.allowanceMinutes), and this waits as long:
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "mydba.fullname" . }} --timeout={{ .Values.startupProbe.allowanceMinutes | default 30 }}m
+
+Check that it is healthy:
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "mydba.fullname" . }} -- mydba-selfcheck
+
+Open it from your machine, then browse to {{ if .Values.tls.enabled }}https{{ else }}http{{ end }}://127.0.0.1:8080:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mydba.fullname" . }} 8080:80
+
+Sign in as {{ .Values.admin.email }}. Then remove admin.password from your values
+and run helm upgrade: it is used only on the first start.
+
+One MyDBA container per stats database: this chart always runs one replica with the
+Recreate strategy, so an upgrade replaces the pod and there is a short gap.

@@ -1,0 +1,39 @@
+# MyDBA with Docker Compose, against a PostgreSQL stats database you provide.
+#
+#   cp .env.example .env      # then edit .env: see docs/install-docker-compose.md
+#   docker compose up -d --wait
+#
+# Every setting is in .env. Edit this file only to mount a licence or TLS
+# certificate file (docs/configuration.md). The Compose project is named after
+# the directory this file is in.
+
+services:
+  # One MyDBA container per stats database. Do not scale this service.
+  mydba:
+    image: ${MYDBA_IMAGE:?set MYDBA_IMAGE in .env to the MyDBA image with its version}
+    env_file: .env
+    ports:
+      # Loopback only. To let other machines reach MyDBA, put a TLS reverse proxy
+      # in front of this port, or set TLS_CERT_FILE and TLS_KEY_FILE in .env and
+      # change 127.0.0.1 to the address the container host should listen on.
+      # Never publish this port to the internet.
+      - "127.0.0.1:${MYDBA_PORT:-8080}:8080"
+    volumes:
+      # The built-in collector's previous pg_stat_statements counters. Without it,
+      # recreating the container (an upgrade, `docker compose down`) loses the
+      # interval since the last collection from the per-query statistics.
+      # Everything else MyDBA keeps is in the stats database.
+      - mydba-collector-state:/var/lib/dbtuner-collector
+      # Files you mount, read-only, for the settings that name a path in .env:
+      # - ./stats-ca.pem:/etc/mydba/tls/stats-ca.pem:ro         # STATS_DB_SSLROOTCERT
+      # - ./license.json:/etc/mydba/license.json:ro             # LICENSE_FILE
+      # - ./tls/cert.pem:/etc/mydba/tls/cert.pem:ro             # TLS_CERT_FILE
+      # - ./tls/key.pem:/etc/mydba/tls/key.pem:ro               # TLS_KEY_FILE
+    restart: unless-stopped
+    # The entrypoint and supervisord stop the services in turn; give them time.
+    stop_grace_period: 30s
+    # The image's own healthcheck (GET /healthz through nginx and PostgREST to the
+    # stats database) is used as it is.
+
+volumes:
+  mydba-collector-state:

@@ -1,0 +1,340 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MyDBA chart values",
+  "description": "Unknown keys are refused. There is no replicaCount or replicas: MyDBA runs exactly one container per stats database.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image",
+    "statsDatabase"
+  ],
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference"
+      ],
+      "properties": {
+        "reference": {
+          "description": "The full image reference including its version: a tag that is not latest, or a digest.",
+          "type": "string",
+          "pattern": "^(?:[^/\\s]+/)*[^/:@\\s]+(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(?:@sha256:[a-f0-9]{64})?|@sha256:[a-f0-9]{64})$",
+          "not": {
+            "pattern": ":latest$"
+          }
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "existingSecret": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "required": [
+          "existingSecret"
+        ],
+        "properties": {
+          "existingSecret": {
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "statsDatabase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "name",
+        "user"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sslMode": {
+          "type": "string",
+          "enum": [
+            "disable",
+            "allow",
+            "prefer",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sslRootCert": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sslRootCert": {
+                "properties": {
+                  "existingSecret": {
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "existingSecret"
+                ]
+              }
+            },
+            "required": [
+              "sslRootCert"
+            ]
+          },
+          "then": {
+            "required": [
+              "sslMode"
+            ],
+            "properties": {
+              "sslMode": {
+                "enum": [
+                  "require",
+                  "verify-ca",
+                  "verify-full"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sslMode": {
+                "enum": [
+                  "verify-ca",
+                  "verify-full"
+                ]
+              }
+            },
+            "required": [
+              "sslMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "sslRootCert"
+            ],
+            "properties": {
+              "sslRootCert": {
+                "required": [
+                  "existingSecret"
+                ],
+                "properties": {
+                  "existingSecret": {
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "admin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "description": "At least 12 characters, or empty.",
+          "anyOf": [
+            {
+              "maxLength": 0
+            },
+            {
+              "minLength": 12
+            }
+          ]
+        }
+      }
+    },
+    "publicBaseUrl": {
+      "type": "string"
+    },
+    "organizationName": {
+      "type": "string"
+    },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string"
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1
+        },
+        "storageClassName": {
+          "type": "string"
+        }
+      }
+    },
+    "extraEnv": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object"
+        },
+        "host": {
+          "type": "string"
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "secretName": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "required": [
+          "host",
+          "tls"
+        ],
+        "properties": {
+          "host": {
+            "minLength": 1
+          },
+          "tls": {
+            "required": [
+              "secretName"
+            ],
+            "properties": {
+              "secretName": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "podAnnotations": {
+      "type": "object"
+    },
+    "nodeSelector": {
+      "type": "object"
+    },
+    "tolerations": {
+      "type": "array"
+    },
+    "startupProbe": {
+      "description": "How long the first start, or an upgrade, may take before the web port answers. Migrations run first.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowanceMinutes": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 720
+        }
+      }
+    }
+  }
+}

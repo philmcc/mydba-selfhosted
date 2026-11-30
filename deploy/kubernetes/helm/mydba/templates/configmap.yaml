@@ -1,0 +1,32 @@
+{{- include "mydba.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mydba.fullname" . }}
+  labels:
+    {{- include "mydba.labels" . | nindent 4 }}
+data:
+  STATS_DB_HOST: {{ .Values.statsDatabase.host | quote }}
+  STATS_DB_PORT: {{ .Values.statsDatabase.port | default 5432 | quote }}
+  STATS_DB_NAME: {{ .Values.statsDatabase.name | quote }}
+  STATS_DB_USER: {{ .Values.statsDatabase.user | quote }}
+  STATS_DB_SSLMODE: {{ .Values.statsDatabase.sslMode | default "prefer" | quote }}
+  {{- if .Values.statsDatabase.sslRootCert.existingSecret }}
+  STATS_DB_SSLROOTCERT: "/etc/mydba/tls/stats-ca.pem"
+  {{- end }}
+  {{- with .Values.admin.email }}
+  ADMIN_EMAIL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.publicBaseUrl }}
+  PUBLIC_BASE_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.organizationName }}
+  ORGANIZATION_NAME: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.licence.existingSecret }}
+  LICENSE_FILE: "/etc/mydba/license.json"
+  {{- end }}
+  {{- if .Values.tls.enabled }}
+  TLS_CERT_FILE: "/etc/mydba/tls/server/tls.crt"
+  TLS_KEY_FILE: "/etc/mydba/tls/server/tls.key"
+  {{- end }}

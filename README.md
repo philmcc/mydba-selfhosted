@@ -1,0 +1,107 @@
+# MyDBA
+
+MyDBA monitors PostgreSQL from inside your own network. It runs as one container that
+collects statistics from the servers you add, scores their health continuously, shows
+their queries, waits, locks and vacuum activity, and sends alerts to the channels you
+choose. Everything it collects is stored in a PostgreSQL database you provide, and
+nothing leaves your network unless you set up an alert channel, AI with your own
+provider key, or Amazon RDS log collection. Free mode is a free trial on one server,
+with no time limit and no licence. A licence covers every server you monitor, including
+the first; it is an offline file that MyDBA checks without contacting anyone.
+
+## Try it in five minutes
+
+You need Docker with Docker Compose, and `jq` for the check. The trial file starts
+MyDBA together with a throwaway PostgreSQL container for its data, on port 8080 of this
+machine only. It is for trying MyDBA, not for real monitoring: that database is not
+backed up and its password is in the file. Everything the trial stores is removed by
+`docker compose down --volumes`, run in the `mydba-trial` directory.
+
+From the top of this repository:
+
+```bash doctest group=readme-trial
+mkdir -p mydba-trial
+cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
+cd mydba-trial
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.1' > .env
+docker compose up -d --wait
+# expect: Healthy
+```
+
+```bash doctest group=readme-trial
+docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id}'
+# expect: "healthy": true
+```
+
+Open <http://127.0.0.1:8080> and sign in as `admin@example.com` with the password
+`change-me-trial-password`.
+
+## Install it properly
+
+Install against a stats database you run and back up, following one of these:
+
+- [Install with Docker Compose](docs/install-docker-compose.md)
+- [Install on Kubernetes](docs/install-kubernetes.md) (plain manifests or Helm)
+- [Install on Amazon ECS](docs/install-ecs.md) (CloudFormation)
+
+## Requirements
+
+- A PostgreSQL 14 to 18 database for MyDBA's own data, holding nothing else, owned by a
+  role with `CREATEROLE`.
+- Somewhere to run one container: Docker, Kubernetes or Amazon ECS.
+- A network path from the container to that database and to the servers you monitor.
+
+The details are in [Requirements](docs/requirements.md).
+
+## Free mode and licences
+
+Without a licence MyDBA is a free trial on one server, with no time limit. A licence
+covers every server you monitor, including the first. Contact us at support@mydba.dev for a licence.
+
+How free mode, the installation ID and licence files work is in
+[Licensing](docs/licensing.md).
+
+## Documentation
+
+- [Requirements](docs/requirements.md)
+- [Install with Docker Compose](docs/install-docker-compose.md)
+- [Install on Kubernetes](docs/install-kubernetes.md)
+- [Install on Amazon ECS](docs/install-ecs.md)
+- [Configuration](docs/configuration.md)
+- [First steps](docs/first-steps.md)
+- [Licensing](docs/licensing.md)
+- [Upgrading](docs/upgrading.md)
+- [Backup and restore](docs/backup-and-restore.md)
+- [Security](docs/security.md)
+- [AI](docs/ai.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Release notes](docs/release-notes.md)
+
+## Installing with an AI agent
+
+If an AI agent with shell access is installing MyDBA for you, point it at
+[AGENTS.md](AGENTS.md). It asks you four questions (the install method, the stats
+database, how people will reach MyDBA, and where to keep the secrets), runs the
+pre-flight checks in `deploy/preflight.sh`, follows the same steps as the install
+guides, and hands over the address, where each secret was stored and the
+installation ID.
+
+## Support
+
+Write to support@mydba.dev, with the output of `mydba-selfcheck`
+([Getting help](docs/troubleshooting.md#getting-help)). Open an issue in this repository
+for a problem with the documentation or the deployment files.
+
+## What this repository is
+
+Documentation, deployment files and release notes. It does not contain the product's source code.
+
+## Licence
+
+Licence terms are provided with your licence.
+
+MyDBA includes open-source software. Their licences are in the image:
+
+```bash manual
+docker compose exec mydba cat /usr/share/mydba/THIRD-PARTY-NOTICES.md
+```

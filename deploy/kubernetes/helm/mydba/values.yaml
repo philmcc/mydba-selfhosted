@@ -1,0 +1,110 @@
+# MyDBA Helm chart values. docs/install-kubernetes.md walks through an install;
+# docs/configuration.md describes each setting the container reads.
+#
+# There is no replicaCount: MyDBA runs exactly one container per stats database.
+# Every start sets new passwords for the logins its own programs use inside the
+# stats database, so a second container breaks the first. The Deployment always
+# has one replica and the Recreate strategy, and the chart refuses replicaCount.
+
+image:
+  # Required: the full image reference including its version (a tag that is not
+  # "latest", or a digest).
+  reference: "ghcr.io/philmcc/mydba:1.3.0-rc.1"
+
+# Names of Secrets (type kubernetes.io/dockerconfigjson) for pulling the image
+# from a private registry.
+imagePullSecrets: []
+
+# true when the container itself serves HTTPS (TLS_CERT_FILE and TLS_KEY_FILE):
+# mounts tls.existingSecret, a Secret of type kubernetes.io/tls, and switches the
+# probes to HTTPS.
+tls:
+  enabled: false
+  existingSecret: ""
+
+statsDatabase:
+  # Host name of the PostgreSQL server holding the stats database, as the pod sees it.
+  host: change-me-stats-database-host
+  port: 5432
+  # The stats database. It must hold nothing but MyDBA's data.
+  name: change-me-stats-database-name
+  # The role MyDBA connects as: it owns the stats database and has CREATEROLE.
+  user: change-me-stats-database-role
+  # disable, allow, prefer, require, verify-ca or verify-full. When the
+  # connection leaves the cluster use verify-full with sslRootCert. As in the
+  # container: verify-ca and verify-full need sslRootCert, and sslRootCert needs
+  # require, verify-ca or verify-full.
+  sslMode: prefer
+  # The CA certificate that signed the server's certificate: a Secret holding it
+  # under `key`. Mounted at /etc/mydba/tls/stats-ca.pem (STATS_DB_SSLROOTCERT).
+  sslRootCert:
+    existingSecret: ""
+    key: ca.crt
+  # The role's password: either the name of an existing Secret with the key
+  # STATS_DB_PASSWORD, or the password itself (the chart then creates a Secret).
+  existingSecret: ""
+  password: ""
+
+admin:
+  # The first administrator. Read only on the first start, while no user exists.
+  email: change-me@example.com
+  # An existing Secret with the key ADMIN_PASSWORD, or the password itself (at
+  # least 12 characters). Remove it after you have signed in; the upgrade that
+  # removes it replaces the pod, with a short gap.
+  existingSecret: ""
+  password: ""
+
+# The address your users type to reach MyDBA, for example https://mydba.example.com.
+publicBaseUrl: ""
+
+# The name shown in the header (first start only). Empty means MyDBA.
+organizationName: ""
+
+licence:
+  # A Secret holding your licence file under the key license.json. Mounted at
+  # /etc/mydba/license.json (LICENSE_FILE). Empty: free mode, or the licence
+  # installed in Settings, License.
+  existingSecret: ""
+
+# How long the first start, or an upgrade, may take before the web port answers.
+# MyDBA applies its database migrations before it starts the web server: usually
+# a minute or two, longer on a large or slow stats database. Raise this before an
+# upgrade if yours takes longer; while it is migrating the log says
+# "applying migrations" and names each one.
+startupProbe:
+  allowanceMinutes: 30
+
+# The built-in collector's previous pg_stat_statements counters. Without a
+# volume, a new pod loses the interval since the last collection from the
+# per-query statistics; nothing else is lost.
+persistence:
+  enabled: true
+  size: 1Gi
+  # Empty uses the cluster's default storage class.
+  storageClassName: ""
+
+# More settings from docs/configuration.md, as Kubernetes EnvVar entries, e.g.
+#   - name: SELF_MONITOR_STATS_DB
+#     value: "false"
+# or, for one first start over MyDBA's leftover roles (a reinstall, or a
+# restore's preparation start), MYDBA_ADOPT_EXISTING_ROLES with value "true".
+extraEnv: []
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 1Gi
+
+# Off by default. When enabled, tls.secretName is required: never serve MyDBA
+# over plain HTTP outside the cluster, and never to the internet.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls:
+    secretName: ""
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
