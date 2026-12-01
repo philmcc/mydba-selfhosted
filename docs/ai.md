@@ -121,60 +121,7 @@ database. Removing the setup is the only off switch.
 
 ## Connect your AI assistant (MCP)
 
-MyDBA includes an MCP (Model Context Protocol) server, so an AI assistant you already use
-(Claude Code, Cursor, Claude desktop or another MCP client) can read the monitoring data
-MyDBA has collected. It is read-only: MyDBA never runs anything on your databases, and it
-runs no model of its own here. It answers at `/mcp` on the web interface's address and
-port.
-
-It works in free mode and with any licence except one that is not valid (and not in the
-first moments of a first start, before the licence has been checked). With a licence
-in the `expired` state it keeps working, as the dashboards do
-([Licensing](licensing.md#limits-expiry-and-renewal)).
-
-1. Set `PUBLIC_BASE_URL` to the address your users type into the browser and restart
-   the container ([Configuration](configuration.md#optional)). MyDBA refuses browser
-   requests to `/mcp` from any other address and builds the links it gives your
-   assistant from it.
-2. Open **Settings → AI assistant access (MCP)**. Under **Create a token**, enter a
-   **Token name**, choose a **Scope** and how long it lasts (**Expires after** 30, 90,
-   180 or 365 days), then **Create token**:
-   - `restricted_read`: metrics, health, incidents and normalised query text. Raw query
-     samples and plan literals are withheld.
-   - `read`: everything, including raw query samples and literal values from plans.
-
-   The token (`dbt_pat_…`) is shown once, with ready-made snippets for Claude Code,
-   Cursor and Claude desktop. Copy it then.
-3. Add it to your client. For Claude Code, with your own address and token:
-
-   ```bash manual
-   claude mcp add --transport http mydba https://mydba.example.com/mcp \
-     --header "Authorization: Bearer dbt_pat_…"
-   ```
-
-4. Ask it something, for example "Use MyDBA: what is wrong with my database right now?"
-
-**Tokens and users.** Revoke a token from **Your tokens** on the same card. An
-administrator can untick **Allow MCP access for this organisation** to stop every token.
-When a user is disabled, or their password is changed or reset, their tokens are revoked
-for good; enabling the user again does not bring them back. An assistant acts as the
-person whose token it uses, and an administrator-only change cannot be made through it,
-even with an administrator's token.
-
-**Check it is running.** From the Docker host:
-
-```bash manual
-curl -s http://127.0.0.1:8080/mcp/healthz
-```
-
-answers `{"status":"ok"}`. A request to `/mcp` with no token, or a revoked or expired
-one, answers HTTP 401. To see whether the endpoint's program is running inside the
-container, with the Docker Compose install, in the directory holding `compose.yml`:
-
-```bash manual
-docker compose exec -T mydba supervisorctl -c /etc/dbtuner/supervisord.conf status mcp-server
-```
-
-It should say `RUNNING`; other answers are in
-[The AI assistant endpoint does not answer](troubleshooting.md#the-ai-assistant-endpoint-does-not-answer). The token travels in the `Authorization` header, so serve MyDBA
-over HTTPS, as you would for signing in.
+An AI assistant you already use (Claude Code, Cursor, Claude desktop or another MCP
+client) can read the monitoring data MyDBA has collected. It needs no AI key in MyDBA and
+works in free mode. Setting it up, what you can ask and how tokens work are in
+[Connect your AI assistant](ai-assistant.md).

@@ -23,7 +23,7 @@ From the top of this repository:
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.1' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.2' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
@@ -69,6 +69,7 @@ How free mode, the installation ID and licence files work is in
 - [Install on Amazon ECS](docs/install-ecs.md)
 - [Configuration](docs/configuration.md)
 - [First steps](docs/first-steps.md)
+- [Connect your AI assistant](docs/ai-assistant.md)
 - [Licensing](docs/licensing.md)
 - [Upgrading](docs/upgrading.md)
 - [Backup and restore](docs/backup-and-restore.md)

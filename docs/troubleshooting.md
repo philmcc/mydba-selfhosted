@@ -292,7 +292,7 @@ returns to active with its next successful collection.
 
 `/mcp/healthz` on MyDBA's address answers `{"status":"ok"}` while the endpoint AI
 assistants connect to is running and can reach the stats database
-([Connect your AI assistant](ai.md#connect-your-ai-assistant-mcp)). Other answers:
+([Connect your AI assistant](ai-assistant.md#set-it-up)). Other answers:
 
 | Request | Answer | Meaning |
 |---|---|---|

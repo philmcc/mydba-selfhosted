@@ -22,7 +22,7 @@ refused with
 `this installation is in free mode, which covers 1 server, and is already monitoring 1. Install a licence that covers more servers in Settings → License.`
 
 Everything else works in free mode, including connecting an AI assistant
-([AI](ai.md#connect-your-ai-assistant-mcp)).
+([Connect your AI assistant](ai-assistant.md)).
 
 ## Your installation ID
 
