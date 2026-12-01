@@ -10,6 +10,11 @@ database's configuration and health, investigate incidents, answer the questions
 AI Analysis page and explain a query in the Query Analyzer. These features stay hidden
 until an administrator sets AI up.
 
+Until then, an administrator sees a short note on the Dashboard, on the Query Tuning page
+and on a query's Plans tab saying what AI would add there, with a link to
+**Settings → AI**. Members never see it. The **x** on the note hides all of them in that
+browser.
+
 **MyDBA contains no AI key of its own.** You choose the provider and supply the key. No
 environment variable turns AI on ([Configuration](configuration.md#no-longer-read)).
 

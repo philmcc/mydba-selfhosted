@@ -1,5 +1,5 @@
 [
-  { "ParameterKey": "Image", "ParameterValue": "ghcr.io/philmcc/mydba:1.3.0-rc.2" },
+  { "ParameterKey": "Image", "ParameterValue": "ghcr.io/philmcc/mydba:1.3.0-rc.3" },
   { "ParameterKey": "VpcId", "ParameterValue": "vpc-0123456789abcdef0" },
   { "ParameterKey": "PrivateSubnetIds", "ParameterValue": "subnet-0123456789abcdef0,subnet-0fedcba9876543210" },
   { "ParameterKey": "AllowedIngressSecurityGroupId", "ParameterValue": "sg-0123456789abcdef0" },

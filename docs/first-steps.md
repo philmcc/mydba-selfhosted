@@ -80,6 +80,18 @@ before the first one and `Free mode: 1 server, in use` after it. Your stats data
 listed as **MyDBA stats database**, does not count. What a second server needs is in
 [Licensing](licensing.md#free-mode).
 
+### Other databases on the same server
+
+MyDBA also lists the other databases it finds on the server you added. You did not add
+them, and they are not monitored: only the database you named is.
+
+- **Where they are:** **Monitoring Targets**, open the server, then the **Databases
+  (what's monitored)** tab. The server's badge reads, for example,
+  `1/7 databases monitored`.
+- **To monitor one:** turn it on in that tab. The monitoring user must be allowed to
+  connect to that database.
+- **They do not use up your licence.** A licence counts servers, not databases.
+
 ## What you will see and when
 
 After **Add Connection** the dialog says `Waiting for first data` and
