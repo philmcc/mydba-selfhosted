@@ -82,14 +82,22 @@ listed as **MyDBA stats database**, does not count. What a second server needs i
 
 ### Other databases on the same server
 
-MyDBA also lists the other databases it finds on the server you added. You did not add
-them, and they are not monitored: only the database you named is.
+After you choose **Add Connection**, an administrator is offered the other databases
+MyDBA finds on the server, with their sizes. You did not add them, so none is ticked.
+For each one you choose **Monitor** or **Not now**; **Not now** is the default, and you
+can leave the step with every database on **Not now**.
 
-- **Where they are:** **Monitoring Targets**, open the server, then the **Databases
-  (what's monitored)** tab. The server's badge reads, for example,
-  `1/7 databases monitored`.
-- **To monitor one:** turn it on in that tab. The monitoring user must be allowed to
-  connect to that database.
+- **Which login:** a database you choose to monitor can use the server's username and
+  password, or its own. MyDBA tests each login before it saves anything, and says which
+  database failed and why. The monitoring user must be allowed to connect to that
+  database.
+- **Switch one on later:** **Monitoring Targets**, open the server, then the **Databases
+  (what's monitored)** tab, and turn the database on. The same choice of login is
+  offered. The server's badge reads, for example, `1/7 databases monitored`.
+- **Stop listing them:** in **Edit Connection**, clear **List the other databases on this
+  server**. MyDBA then adds no more databases for that server and hides the ones that were
+  listed but never switched on. Databases you are monitoring keep being monitored.
+  Only an administrator can change this setting.
 - **They do not use up your licence.** A licence counts servers, not databases.
 
 ## What you will see and when

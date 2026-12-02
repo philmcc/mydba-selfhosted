@@ -12,7 +12,7 @@ to an older image once a newer one has migrated the database.
 
 ### Before you upgrade
 
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.3.0-rc.3`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.3.0-rc.4`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -62,7 +62,7 @@ to an older image once a newer one has migrated the database.
   published with it. Its form, with cosign 2 or later:
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.3.0-rc.3 \
+  cosign verify ghcr.io/philmcc/mydba:1.3.0-rc.4 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed
@@ -243,6 +243,7 @@ not point at it. Everything under 1.3.0 above applies to it.
 | 1.3.0-rc.1 | Everything listed under 1.3.0 above. Published 2026-11-30 for testing before 1.3.0. |
 | 1.3.0-rc.2 | Adds the guide "Connect your AI assistant", moves the AI assistant access (MCP) card to the top of Settings with simpler steps, and lists MyDBA's own database in its own section of the Clusters card. Published 2026-12-01. |
 | 1.3.0-rc.3 | An administrator sees a short note where AI would appear, until AI is set up. MyDBA no longer connects to databases it lists but does not monitor. The first-steps guide describes the other databases listed on a server. Published 2026-12-01. |
+| 1.3.0-rc.4 | **New:** when an administrator adds a server, MyDBA offers its other databases to monitor, each with the server's login or its own, and a database can be switched on later from the server's **Databases** tab. **Edit Connection** has a **List the other databases on this server** setting. **Fixed:** the connection test now accepts passwords containing spaces, quotes or `=`; MyDBA no longer tries to list databases for a server it holds no password for. A database password containing a space, quote or `=` no longer stops collection. Published 2026-12-02. |
 
 ## 1.2.0
 

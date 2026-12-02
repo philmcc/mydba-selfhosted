@@ -23,7 +23,7 @@ From the top of this repository:
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.3' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.4' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
