@@ -9,7 +9,7 @@
 image:
   # Required: the full image reference including its version (a tag that is not
   # "latest", or a digest).
-  reference: "ghcr.io/philmcc/mydba:1.3.0-rc.5"
+  reference: "ghcr.io/philmcc/mydba:1.3.0"
 
 # Names of Secrets (type kubernetes.io/dockerconfigjson) for pulling the image
 # from a private registry.
@@ -62,8 +62,9 @@ organizationName: ""
 
 licence:
   # A Secret holding your licence file under the key license.json. Mounted at
-  # /etc/mydba/license.json (LICENSE_FILE). Empty: free mode, or the licence
-  # installed in Settings, License.
+  # /etc/mydba/license.json (LICENSE_FILE). Empty: the licence installed in
+  # Settings, License, or, with none, nothing is collected (a free licence for one
+  # server: https://mydba.dev/self-hosted/licence).
   existingSecret: ""
 
 # How long the first start, or an upgrade, may take before the web port answers.

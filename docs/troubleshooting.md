@@ -20,6 +20,13 @@ On Kubernetes run `kubectl -n <namespace> exec deploy/<name> -- mydba-selfcheck`
 Amazon ECS see [Check it worked](install-ecs.md#check-it-worked). Each check is `ok`,
 `warning` or `failed`, with a sentence in `detail`:
 
+`healthy` stays `true` when a check only warns, and **no licence installed is a warning**:
+nothing is collected, but `healthy` is still `true` (an installation upgraded from a
+release candidate that ran without a licence is in this state until a licence is pasted).
+If you alert on the self-check, alert on the `licence` check's `status` (anything but
+`ok`), or on `.licence.state` (anything but `valid`, `expiring` or `grace`), not only on
+`healthy: false`.
+
 | Check | When it fails or warns | What to do |
 |---|---|---|
 | `stats_database_reachable` | The container cannot connect to the stats database, or a `STATS_DB_*` setting is missing. | Check `STATS_DB_HOST`, `STATS_DB_PORT`, the credentials and the network path ([Configuration](configuration.md#required)). |
@@ -28,9 +35,10 @@ Amazon ECS see [Check it worked](install-ecs.md#check-it-worked). Each check is 
 | `services_running` | A program inside the container is stopped (`failed`), or still starting (`warning`, normal in the first three minutes after the container starts). Once the container has run for three minutes, a program that restarted less than a minute ago also counts as `failed` ("probably restarting repeatedly"), including one you restarted yourself. | Read the container log. If it stays failed for more than a minute, restart the container. |
 | `web_responding` | The web interface did not answer on its own port inside the container. | Read the container log; check `PORT`, and `TLS_CERT_FILE`/`TLS_KEY_FILE` if set. |
 | `collector_reporting` | The built-in collector has not reported for more than 5 minutes (`failed`), or not yet since the container started (`warning`). | Read the container log for the collector; restart the container if it stays failed. |
-| `licence` | The licence is expired or not valid, so collection is stopped (`failed`), or it expires soon, is in its grace period, or more servers are configured than it covers (`warning`). | Contact us at support@mydba.dev for a licence or a renewal ([Licensing](licensing.md#limits-expiry-and-renewal)). |
+| `licence` | The licence is expired or not valid, so collection is stopped (`failed`); or no licence is installed, so nothing is collected, or it expires soon, is in its grace period, or more servers are configured than it covers (`warning`). | Get a free licence at <https://mydba.dev/self-hosted/licence>, or contact us at support@mydba.dev for a paid licence or a renewal ([Licensing](licensing.md#getting-a-licence)). |
 | `retention` | A history table has failed clean-up three or more times in a row, so its old rows are not being removed (`warning`). | Read the `last_error` the detail points to and the container log ([Disk space](#disk-space)). |
 | `scheduled_jobs` | Some scheduled job runs in the last hour failed (`warning`); the detail names the jobs. | Read their output in `/var/log/dbtuner/cron.log` ([Scheduled jobs](#scheduled-jobs)). |
+| `executor_runner` | The built-in SQL runner has not reported within the expected time, is not configured on this start, or has not reported yet since the container started (`warning`, never `failed`: monitoring carries on, only approved changes wait). | Read the detail, then `supervisorctl status executor` and the container log (search for `executor_runner_not_configured`). Approved changes are applied again once it reports ([Security: the built-in SQL runner](security.md#what-the-built-in-sql-runner-can-do)). |
 
 **Health endpoints.** For a load balancer or an orchestrator: `/healthz` answers HTTP
 200 only when the web server, the API and the stats database all answer; `/livez` is
@@ -132,17 +140,17 @@ could not create the pgcrypto extension in '<database>'. It ships with PostgreSQ
 could not relax FORCE ROW LEVEL SECURITY on <table>; '<user>' must own MyDBA's tables.
 ```
 
-**The mounted licence file.** Mount the file you were sent, or remove `LICENSE_FILE` to
-start in free mode ([Installing a licence](licensing.md#installing-a-licence)). The
+**The mounted licence file.** Mount the file you were sent, or remove `LICENSE_FILE` and
+paste a licence in **Settings → License** ([Installing a licence](licensing.md#installing-a-licence)). The
 `evaluated to` line gives the licence's state and the reason, for example a licence
 whose dates or signature do not check out.
 
 ```text
 LICENSE_FILE is set to '<path>' but that path is not readable inside the container — check the volume mount.
-the licence at <path> is empty. Mount the licence file you were sent, or remove LICENSE_FILE to start in free mode.
+the licence at <path> is empty. Mount the licence file you were sent, or remove LICENSE_FILE and paste a licence in Settings → License.
 the licence at <path> is not valid (tampered, wrongly signed, or malformed). Request a replacement from support@mydba.dev.
 the licence at <path> evaluated to '<state>': <reason>. Request a replacement from support@mydba.dev.
-the licence at <path> is for a different installation. This installation's ID is <id>. Request a licence for this ID, or remove LICENSE_FILE to start in free mode.
+the licence at <path> is for a different installation. This installation's ID is <id>. Request a licence for this ID, or remove LICENSE_FILE and paste a licence in Settings → License.
 ```
 
 **A newer image ran on this database.** This image is older than the one that last
@@ -278,7 +286,9 @@ New data normally appears within a minute of adding a server.
    causes are a firewall or security group between the container and the server, a
    wrong password, a `pg_hba.conf` rule that does not admit the container's address, or
    an **SSL Mode** the server does not accept.
-2. Check that collection is not stopped by the licence: `mydba-selfcheck`'s `licence`
+2. Check that a licence is installed and collection is not stopped by it: with no
+   licence nothing is collected ([Without a licence](licensing.md#without-a-licence)).
+   See `mydba-selfcheck`'s `licence`
    and `collector_reporting` checks ([Start here](#start-here-mydba-selfcheck)), and
    **Settings → License**, which lists any server
    `Not monitored — over licence limit`.

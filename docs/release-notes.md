@@ -7,12 +7,49 @@ to an older image once a newer one has migrated the database.
 
 ## 1.3.0
 
-> This entry describes 1.3.0, the release that follows 1.2.0-rc.8 and 1.2.0. It is
-> completed, with its date and image digest, when 1.3.0 is published.
+Published 2026-12-05: the first image signed by MyDBA's release workflow, for
+`linux/amd64` and `linux/arm64`, digest `sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051`. It follows 1.2.0-rc.8 and 1.2.0.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.3.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
 
 ### Before you upgrade
 
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.3.0-rc.5`
+- **Security fix: Test connection could be used without signing in.** In 1.2.0 and
+  1.3.0-rc.1 to 1.3.0-rc.5, once anyone had signed in, requests to
+  `/api/test-connection` and `/api/list-databases` with no session were let through:
+  anyone who could reach MyDBA's port could make the container connect to a host and
+  port of their choosing, learn whether it answered, and try a database user name and
+  password against it. (1.1.0 and earlier did not check for a session there at all.)
+  Upgrade, and keep MyDBA's port reachable only by the people who use it. If MyDBA was
+  reachable by people you do not trust, look in your monitored servers' logs for
+  failed sign-ins from the MyDBA container's address. Nothing else was exposed: the
+  tester returns only whether a connection worked, and every other route checked the
+  session correctly.
+- **MyDBA needs a licence to collect data.** With no licence installed the dashboard
+  works and one server can be added, but nothing is collected. A free licence for one
+  server takes a minute: get it at <https://mydba.dev/self-hosted/licence>, renew it
+  yearly at no cost, and paste it in **Settings → License**. A licence is a file MyDBA
+  checks offline; it never contacts us and sends no usage data
+  ([Without a licence](licensing.md#without-a-licence)).
+- **Upgrading from a 1.3.0 release candidate that ran without a licence** (1.3.0-rc.1
+  to 1.3.0-rc.5 collected one server in "free mode"): after the upgrade that
+  installation **stops collecting** until a licence is installed. Your data stays
+  readable. Paste a licence (a free one is enough for one server) in
+  **Settings → License** and collection resumes within about a minute, for the server
+  you already have, with no other step: nothing to restart, re-add or resume.
+  **If you alert on `mydba-selfcheck`, check what you alert on.** No licence is a
+  `warning` in the `licence` check and `healthy` stays `true`, so an alert that fires
+  only on `healthy: false` stays silent while nothing is collected. Alert on the
+  `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
+  `valid`, `expiring` or `grace`) as well
+  ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.3.0`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -59,10 +96,11 @@ to an older image once a newer one has migrated the database.
 - The image is signed, with an SBOM and build provenance attached, by the release
   workflow of the MyDBA source repository (keyless signing through GitHub's identity
   service). The exact `cosign verify` command for each release, with its digest, is
-  published with it. Its form, with cosign 2 or later:
+  published with it. Its form, with cosign 3 or later (cosign 2 cannot read the signature
+  format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.3.0-rc.5 \
+  cosign verify ghcr.io/philmcc/mydba:1.3.0 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed
@@ -93,8 +131,11 @@ to an older image once a newer one has migrated the database.
 
 - Version 2 licences: a server limit, and binding to the installation ID shown in
   **Settings → License** ([Licensing](licensing.md)).
-- Free mode: a free trial on one server, with no time limit and no licence installed. A
-  licence covers every server you monitor, including the first.
+- A licence is needed to collect data. Without one the dashboard works, one server can be
+  added, and **Settings → License**, a banner on every page, `mydba-selfcheck` and the
+  start-up log all say that nothing is collected and where to get a free licence. A
+  free licence covers one server and is shown as `Free licence`; a server added before
+  the licence starts collecting as soon as it is installed.
 
 **History and disk space**
 
@@ -143,11 +184,33 @@ to an older image once a newer one has migrated the database.
 
 - AI works with your own provider and key, set in **Settings → AI**. The image contains
   no AI key, and no environment variable turns AI on ([AI](ai.md)).
-- The AI assistant endpoint (MCP) works in free mode
+- The AI assistant endpoint (MCP) works with any licence, free or paid, and reads what is
+  already stored when none is installed
   ([Connect your AI assistant](ai.md#connect-your-ai-assistant-mcp)).
 - AI Analysis works for a single server: each standalone server has its own entry in the
   server picker.
 - **Promote to incident** works without AI, with the rule-based report.
+
+**Applying changes**
+
+- **Apply SQL works.** An administrator can approve a suggested change (an action item
+  or a playbook step) and the built-in SQL runner in the container applies it to the
+  server it is for. The runner only acts on runs an administrator approves
+  ([What the built-in SQL runner can do](security.md#what-the-built-in-sql-runner-can-do)).
+- **A change that modifies a server needs a write credential.** In **Edit database**, an
+  administrator adds a separate login for the server under "Write credential (for
+  approved changes)". Servers without one show **Monitoring only** and refuse approved
+  changes; MyDBA's own stats database never accepts one. Monitoring itself is unchanged
+  and still uses the read-only login.
+- **Read-only runs are enforced by the database,** not by inspecting the SQL.
+- **Two more programs run in the container** (ten in all), each as its own
+  operating-system user, and the first start after upgrading creates one more
+  stats-database login, `executor_api`. Where your stats-database role cannot give
+  `executor_api` its login or remove extra rights from it (a managed provider can
+  withhold some of these), the start still succeeds, the runner stays idle and
+  `mydba-selfcheck` reports `executor_runner`. A role without CREATEROLE stops the
+  start before this point, as in earlier releases
+  ([Requirements](requirements.md)).
 
 **Installing and documentation**
 
@@ -197,7 +260,7 @@ source:
 the database migrations and their tests on each supported PostgreSQL version (14 to 18),
 upgrades from 1.1.0 and 1.2.0-rc.8 rebuilt exactly as those releases built their
 databases, the image built and started with its acceptance tests, licence behaviour
-(free mode, server limits, installation binding, a failover), every screen opened in a
+(no licence collects nothing, a free licence, server limits, installation binding, a failover), every screen opened in a
 browser as an administrator and as a member, the guides' commands run as written
 (Docker Compose and Kubernetes), the backup, restore and upgrade drills, and the Amazon
 ECS files checked offline.
@@ -205,7 +268,8 @@ ECS files checked offline.
 **Not in this release**
 
 - Licence terms are provided with your licence; they are not published here.
-- Contact us at support@mydba.dev for a licence.
+- Get a free licence for one server at <https://mydba.dev/self-hosted/licence>; contact
+  us at support@mydba.dev for a paid licence.
 - Amazon ECS: the deployment files are checked for correct structure but have not been
   deployed to AWS by us; treat the first deployment as a test.
 - PostgreSQL 13 and older are not supported for the stats database.

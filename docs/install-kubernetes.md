@@ -52,10 +52,11 @@ Before you start, know the limits this installation has:
 - **Never expose MyDBA to the internet.** The Service is `ClusterIP`: reach MyDBA
   with `kubectl port-forward`, or through an Ingress with TLS that only your
   network can reach.
-- **Free mode is a free trial on one server, with no time limit, and needs no
-  licence.** A licence covers every server you monitor, including the first: an
-  offline signed file, bound to this installation's ID
-  ([Licensing](licensing.md#free-mode)).
+- **MyDBA collects nothing until a licence is installed.** Without one the dashboard
+  works and you can add one server. A free licence for one server comes from
+  <https://mydba.dev/self-hosted/licence> and is renewed yearly at no cost; a paid
+  licence covers more. A licence is a signed file checked offline: MyDBA never contacts
+  us and sends no usage data ([Licensing](licensing.md#without-a-licence)).
 - **AI works only with your own provider key**, entered in Settings, AI
   ([AI](ai.md#setting-it-up)).
 
@@ -198,7 +199,7 @@ kubectl -n "$MYDBA_NAMESPACE" rollout restart deployment/mydba
    chmod 600 my-values.yaml
    cat > my-values.yaml <<'VALUES'
    image:
-     reference: ghcr.io/philmcc/mydba:1.3.0-rc.5
+     reference: ghcr.io/philmcc/mydba:1.3.0
    statsDatabase:
      host: change-me-stats-database-host
      port: 5432
@@ -262,8 +263,10 @@ kubectl -n "$MYDBA_NAMESPACE" exec deploy/mydba -- mydba-selfcheck | jq '{health
 container, the web interface and the collector all answered. `not_ok` lists any
 check that is not `ok`, with what to do; in the first minutes after a start a
 program that is still starting shows there as a `warning`, which does not make
-MyDBA unhealthy. `installation_id` is
-this installation's ID: a licence is issued for it
+MyDBA unhealthy; so does the `licence` check's warning until a licence is installed,
+because nothing is collected yet ([Without a licence](licensing.md#without-a-licence)).
+`installation_id` is
+this installation's ID: a paid licence is issued for it
 ([Your installation ID](licensing.md#your-installation-id)).
 
 Forward a port on your machine to MyDBA, and leave the command running:
@@ -333,7 +336,7 @@ and drop the roles only if nothing else on that PostgreSQL server uses these nam
 
 ```bash manual
 psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE mydba_stats'
-psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, mydba_statsdb_monitor'
+psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, executor_api, mydba_statsdb_monitor'
 ```
 
 The role you created for MyDBA is left for you to remove.

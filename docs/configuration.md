@@ -45,7 +45,7 @@ Read only while the stats database has no user yet, which is the first start.
 | `STATS_DB_SSLROOTCERT` | none | Path, inside the container, of the CA certificate (PEM) that signed the stats database server's certificate. Mount the file, readable by every user in the container (it is a public certificate: `chmod 644`). Needed for `verify-ca` and `verify-full`; with `require` it makes MyDBA check the certificate chain as `verify-ca` does; not allowed with `disable`, `allow` or `prefer`. | Recreate |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:8080` (`https://` with `TLS_CERT_FILE`) | The address your users type to reach MyDBA, for example `https://mydba.example.com`. MyDBA builds the links it gives AI assistants from it and refuses browser requests to its AI-assistant endpoint that come from another address ([AI](ai.md#connect-your-ai-assistant-mcp)). | Recreate |
 | `ORGANIZATION_NAME` | `MyDBA` | The name shown in the header, given to the organization MyDBA creates on its first start. | First start only |
-| `LICENSE_FILE` | none | Path, inside the container, of a licence file you mount. Without it MyDBA runs in free mode, or uses the licence installed in Settings, License ([Licensing](licensing.md#installing-a-licence)). | Recreate |
+| `LICENSE_FILE` | none | Path, inside the container, of a licence file you mount. Without it MyDBA uses the licence installed in Settings, License, or, with none, collects nothing ([Licensing](licensing.md#installing-a-licence)). | Recreate |
 | `TLS_CERT_FILE` | none | Path, inside the container, of a PEM certificate you mount. With `TLS_KEY_FILE`, the container serves HTTPS on its port instead of HTTP. Set both or neither: one without the other stops the container. | Recreate |
 | `TLS_KEY_FILE` | none | Path, inside the container, of the certificate's private key. | Recreate |
 | `MYDBA_ADOPT_EXISTING_ROLES` | `false` | MyDBA's roles (`authenticator`, `web_anon`, `collector_writer` and the others listed in [Requirements](requirements.md#stats-database)) are shared by every database on the PostgreSQL server. When one of them already exists, the first start stops and names them, instead of taking them over and breaking whatever uses them. `true` lets the first start take them over (it sets their passwords and memberships). Set it only when the roles are MyDBA's own: left on the server by a MyDBA installation you removed, or for the preparation start of a restore ([Backup and restore](backup-and-restore.md#restoring)). Never set it for a server that hosts another MyDBA installation or other software using these names. Anything but `true` or `false` stops the container. | First start only; ignored once the stats database is a MyDBA installation |
@@ -57,6 +57,8 @@ Read only while the stats database has no user yet, which is the first start.
 | `MCP_RATE_WINDOW` | `10m` | The window for `MCP_RATE_LIMIT`, as a duration such as `10m` or `1h`. | Recreate |
 | `MCP_DB_MAX_CONNS` | `10` | The most AI-assistant tool calls run at the same time (database connections the AI-assistant endpoint opens). | Recreate |
 | `NODE_EXTRA_CA_CERTS` | none | Path, inside the container, of a PEM file of extra certificate authorities the AI service trusts, for an AI endpoint behind a private certificate authority. Mount the file too. | Recreate |
+| `DBTUNER_MONITORED_STATEMENT_TIMEOUT_SECONDS` | `60` | The longest, in whole seconds, any statement the collector runs on a server you monitor may take before PostgreSQL cancels it. `1` to `3600`; `0` or anything else is ignored with a warning in the log, so the limit can be changed but not turned off. A tighter limit set on the monitoring role or its database still wins. | Recreate |
+| `DBTUNER_MONITORED_LOCK_TIMEOUT_SECONDS` | `5` | The longest, in whole seconds, the collector waits for a lock on a server you monitor before giving up. `1` to `3600`; `0` or anything else is ignored with a warning in the log. | Recreate |
 
 ### No longer read
 
@@ -130,7 +132,7 @@ Read by Docker Compose to fill in the Compose files. MyDBA does not read them.
 
 | Variable | Default | What it does | Takes effect |
 |---|---|---|---|
-| `MYDBA_IMAGE` | none | The MyDBA image with its version, for example `ghcr.io/philmcc/mydba:1.3.0-rc.5`. Change it to upgrade ([Upgrading](upgrading.md#steps)). | `docker compose up -d` |
+| `MYDBA_IMAGE` | none | The MyDBA image with its version, for example `ghcr.io/philmcc/mydba:1.3.0`. Change it to upgrade ([Upgrading](upgrading.md#steps)). | `docker compose up -d` |
 | `MYDBA_PORT` | `8080` | The port on the container host's loopback address (127.0.0.1) where MyDBA answers. | `docker compose up -d` |
 | `MYDBA_EVAL_POSTGRES_IMAGE` | `postgres:18` | In `compose.eval.yml` only: the PostgreSQL image of the trial's stats database. | `docker compose up -d` |
 

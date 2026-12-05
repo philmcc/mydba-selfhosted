@@ -128,5 +128,6 @@ database. Removing the setup is the only off switch.
 
 An AI assistant you already use (Claude Code, Cursor, Claude desktop or another MCP
 client) can read the monitoring data MyDBA has collected. It needs no AI key in MyDBA and
-works in free mode. Setting it up, what you can ask and how tokens work are in
+works with a free licence, and with no licence at all (it then reads only what is
+already stored). Setting it up, what you can ask and how tokens work are in
 [Connect your AI assistant](ai-assistant.md).

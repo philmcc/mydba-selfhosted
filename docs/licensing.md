@@ -1,32 +1,54 @@
 # Licensing
 
-How MyDBA runs without a licence, what a licence changes, and how to get and install
-one.
+What MyDBA does without a licence, how to get a free licence or a paid one, and how to
+install it.
 
-## Free mode
+## Without a licence
 
-With no licence, MyDBA is a free trial: it monitors one PostgreSQL server, with no time
-limit. Nothing needs installing and nothing expires. A licence covers every server you
-monitor, including the first. **Settings → License** shows
-`Free — 1 server, no licence needed`, and `mydba-selfcheck` reports
-`Free mode: 1 server, no licence.`
+MyDBA needs a licence to collect data. With no licence installed the dashboard works,
+you can sign in, set it up and add **one** server, but nothing is collected. Every page
+shows `MyDBA needs a licence to collect data. Get a free licence, then paste it in Settings → License.`,
+**Settings → License** shows `No licence — not collecting`, and `mydba-selfcheck` warns:
+`No licence is installed, so nothing is collected. One server can be added before a licence is installed. Get a free licence at https://mydba.dev/self-hosted/licence and paste it in Settings → License.`
+The container's start-up log says the same. This is a warning, not a failure: the
+installation itself is healthy, so `healthy` stays `true` while nothing is collected. If
+you alert on `mydba-selfcheck`, alert on the `licence` check's status or on
+`.licence.state` as well
+([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
 
-When that server is in use, the **Add Connection** dialog shows
-`Free mode: 1 server, in use` and
-`You can still add another database on the server MyDBA already monitors.` Once you type
-the host and port of a server that is not monitored yet, it shows
-`Free mode covers one server. To monitor more, install a licence in Settings → License.`
-instead, and its **Add Connection** button is disabled. A database on the server already
-monitored can still be added. If an add reaches the database some other way, it is
-refused with
-`this installation is in free mode, which covers 1 server, and is already monitoring 1. Install a licence that covers more servers in Settings → License.`
+The **Add Connection** dialog shows
+`1 server can be added — collection is off until you install a licence` before the first
+server and `1 server added — collection is off until you install a licence` after it,
+with `You can still add another database on the server MyDBA already monitors.` Once you
+type the host and port of a second server, it shows
+`With no licence one server can be added and nothing is collected. Install a licence in Settings → License.`
+and its **Add Connection** button is disabled. If an add reaches the database some other
+way, it is refused with
+`this installation has no licence; one server can be added before a licence is installed (servers added: 1). Get a free licence at https://mydba.dev/self-hosted/licence and paste it in Settings → License.`
 
-Everything else works in free mode, including connecting an AI assistant
-([Connect your AI assistant](ai-assistant.md)).
+So the first run is: install, add your server, paste the licence. Collection starts
+within about a minute of the licence being installed, for the server you added before
+it too: there is nothing to restart or resume.
+
+## Getting a licence
+
+**A free licence**, for one server, takes a minute: sign up at
+<https://mydba.dev/self-hosted/licence> and download it (it is also emailed to you). It
+costs nothing, is valid for a year, and you renew it the same way at no cost. It is not
+tied to an installation, so you do not need your installation ID for it.
+**Settings → License** shows it as `Free licence`.
+
+**A paid licence** covers more servers, every server you monitor including the first.
+Contact us at support@mydba.dev. Include your installation ID and the number of servers
+you want to monitor. Licence terms are provided with your licence.
+
+Either way a licence is a file. MyDBA checks it offline, inside the container: it never
+contacts us or anyone else to check a licence, and it sends no usage data.
 
 ## Your installation ID
 
-A licence is issued for one installation, identified by its installation ID. It is
+A paid licence is issued for one installation, identified by its installation ID (a
+free licence is not tied to one). The installation ID is
 created on the first start and stays the same across restarts and upgrades. Find it:
 
 - on **Settings → License**, under **Installation ID**, with a **Copy** button;
@@ -40,11 +62,6 @@ created on the first start and stays the same across restarts and upgrades. Find
 docker compose exec -T mydba mydba-selfcheck | jq -r .installation_id
 # expect: -
 ```
-
-## Getting a licence
-
-Contact us at support@mydba.dev for a licence. Include your installation ID and the
-number of servers you want to monitor. Licence terms are provided with your licence.
 
 ## Installing a licence
 
@@ -86,15 +103,17 @@ its state, the customer it was issued to and the date. Each state:
 
 | State | The License page shows | What MyDBA does |
 |---|---|---|
-| `free` | `Free — 1 server, no licence needed` | No licence installed. Collects from one server. |
-| `valid` | `Active` | Collects from as many servers as the licence covers. |
-| `expiring` | `Expiring soon` | Less than 14 days before expiry. Collects normally; `mydba-selfcheck` warns, and so does the start-up log for a mounted licence file. |
-| `grace` | `Expired — grace period` | Up to 7 days after expiry. Collects normally; `mydba-selfcheck` warns that collection stops when the grace period ends. |
-| `expired` | `Expired` | Collection stops. Your existing data stays readable and the container still starts. Installing a renewed licence resumes collection. |
+| `free` | `No licence — not collecting` | No licence installed. Nothing is collected; one server can be added. Installing a licence starts collection. |
+| `valid` | `Active`, or `Free licence` for a free licence | Collects from as many servers as the licence covers. |
+| `expiring` | `Expiring soon`, or `Free licence — expiring soon` | Less than 14 days before expiry. Collects normally; `mydba-selfcheck` warns, and so does the start-up log for a mounted licence file. For a free licence, the page and the banner link to the free licence page for a new one. |
+| `grace` | `Expired — grace period`, or `Free licence expired — grace period` | Up to 7 days after expiry. Collects normally; `mydba-selfcheck` warns that collection stops when the grace period ends. |
+| `expired` | `Expired`, or `Free licence expired` | Collection stops. Your existing data stays readable and the container still starts. Installing a renewed licence resumes collection; for a free licence, get a new one at <https://mydba.dev/self-hosted/licence> (the page, the banner and `mydba-selfcheck` say so). |
 | `invalid` | `Not valid` | The licence does not verify, or was issued for another installation. Collection stops. A mounted file in this state stops the container. |
 
-To renew, contact us at support@mydba.dev with your installation ID before the expiry
-date, and install the new licence the same way as the first. Collection resumes on its
+To renew a free licence, get a new one at <https://mydba.dev/self-hosted/licence> before
+the expiry date; it costs nothing. To renew a paid licence, contact us at
+support@mydba.dev with your installation ID before the expiry date. Install the new
+licence the same way as the first. Collection resumes on its
 own when a valid licence is installed after an expiry: there is nothing to restart.
 
 ## Moving or rebuilding an installation

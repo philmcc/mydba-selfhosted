@@ -5,8 +5,8 @@ its secrets live, and what it stores.
 
 ## What runs in the container
 
-One container runs eight programs under a process supervisor (`supervisord`, as
-root). `supervisorctl status` inside the container lists the same eight.
+One container runs ten programs under a process supervisor (`supervisord`, as
+root). `supervisorctl status` inside the container lists the same ten.
 
 | Program | What it does | Listens on | Runs as |
 |---|---|---|---|
@@ -18,6 +18,8 @@ root). `supervisorctl status` inside the container lists the same eight.
 | `mcp-server` | The endpoint AI assistants connect to (`/mcp`). | `127.0.0.1:3500` | `root` |
 | `cron` | Scheduled jobs: alert evaluation, health scoring, summaries and removing old history. | nothing | `root` |
 | `ai-server` | The AI features. It answers "AI is not set up" until an administrator sets up a provider. | `127.0.0.1:3100` | `mydba-ai` |
+| `executor` | The built-in SQL runner: applies the changes an administrator approves to the server they are for, with the write login stored for that server. | nothing | `mydba-runner` |
+| `executor-api` | Receives **Apply SQL** submissions from the interface and passes them to the API with your session. | `127.0.0.1:3300` | `mydba-executor-api` |
 
 Every listener except the web server is bound to the loopback address, so it cannot
 be reached from outside the container even when the container's port is published
@@ -31,7 +33,15 @@ change its own code. It holds no provider key of ours: it uses only the key an
 administrator enters in Settings, AI, which is stored encrypted. It does hold the
 installation encryption key, because it decrypts that provider key with it, and
 with it the service could decrypt the other credentials the stats database keeps
-encrypted (see [Secrets](#secrets)). The other seven programs run as root.
+encrypted (see [Secrets](#secrets)).
+
+The built-in SQL runner runs as `mydba-runner` and the submission service as
+`mydba-executor-api`, each with no shell and no home directory, and each started with
+an empty environment rather than the one the other programs share. The runner logs
+in to the stats database with a login of its own, `executor_api`, whose password
+changes on every start and is kept in a file only `mydba-runner` can read; it holds
+the installation encryption key too, because it decrypts the write logins with it.
+The submission service holds no secret. The other seven programs run as root.
 
 ## Outbound connections
 
@@ -88,6 +98,42 @@ the PostgreSQL protocol and never through it, and the AI features do not use it 
 this version: the AI provider must be reachable directly. RDS and Aurora collection
 has not been tested through a proxy.
 
+## What the built-in SQL runner can do
+
+**Apply SQL** (on an action item or a playbook step) hands a change to the built-in
+runner, the `executor` program in the container. It is deliberately narrow.
+
+- **It acts only on runs an administrator approves.** A member cannot submit one, and
+  a submitted run waits for approval before the runner touches the server.
+- **A change that modifies a server needs a write credential.** MyDBA monitors with a
+  read-only login and never uses it to make changes. An administrator adds a separate
+  login for a server in **Edit database**, under "Write credential (for approved
+  changes)". Without it the server is monitoring only (the connection card says so) and
+  an approved change to it is refused, not run with the monitoring login. The write
+  password is stored encrypted with the installation encryption key, is never shown
+  again, and is readable only by the runner at the moment it connects. Removing the
+  credential makes the server monitoring only again.
+- **It never changes MyDBA's own stats database.** That connection has no write
+  credential and a run aimed at it is refused.
+- **Read-only runs are read-only because the target database says so.** A run marked
+  read-only connects with the monitoring login, with the session set read-only, and its
+  statements run one at a time inside a read-only transaction. A statement that tries
+  to end that transaction (`COMMIT`, for example) stops the run, and nothing after it
+  runs. One limit remains: a read-only transaction still allows some functions with
+  effects outside it, such as `pg_terminate_backend`, so the monitoring login's own
+  privileges are what bounds a read-only run.
+- **Nothing is left half-started.** If a run cannot start (no credential, the
+  connection removed or switched off) it ends as failed with the reason in its
+  message. If the container stops while a run is applying, the run is marked failed
+  with `runner_restarted_during_run` the next time it starts; check the target server
+  before running the change again, because statements already executed are not undone.
+
+The runner runs as its own operating-system user and logs in to the stats database
+with a login that can call only the functions it needs; the submission service
+holds no secret ([What runs in the container](#what-runs-in-the-container)). If the
+installation cannot set that login up at start, it logs a warning, the runner stays
+idle, and `mydba-selfcheck` reports `executor_runner`.
+
 ## Inbound
 
 The container accepts connections on one port, the web port (8080 unless you change
@@ -114,8 +160,11 @@ checks this guide calls each one against a running container.
 |---|---|---|---|
 | `/api/rpc/get_self_hosted_info` | `GET` | 401, refused | The API: every data function needs a session. |
 | `/api/ai/explain-plan` | `POST` | 401, refused | The AI features need a session (`session_rejected`). |
-| `/api/test-connection` | `POST` | 401, refused | **Test connection** needs a session, so nobody who can reach the port can make the container probe hosts of their choosing. The web server checks the session before the tester is reached. |
+| `/api/test-connection` | `POST` | 401, refused | **Test connection** needs a session, so nobody who can reach the port can make the container probe hosts of their choosing. The web server checks the session before the tester is reached. Before 1.3.0 this check could be passed without a session once someone had signed in (see the [release notes](release-notes.md)). |
+| `/api/list-databases` | `POST` | 401, refused | Lists the other databases on a server when you add one. The same session check as Test connection. |
 | `/mcp` | `POST` | 401, refused | AI assistants authenticate with a personal access token. |
+| `/api/executor/v1/actions` | `POST` | 401, refused | **Apply SQL** needs a session. The web server checks it before the submission service is reached. |
+| `/api/executor/v1/runs/next` | `GET` | 404, not served | The routes a separately installed executor would use are not served; the built-in runner reads its work from the stats database. |
 | `/healthz` | `GET` | 200, public | The container's health check: proves the web server, the API and the stats database answer. Returns no data. |
 | `/livez` | `GET` | 200, public | The liveness check: answered by the web server alone, without the API or the stats database. Returns `ok` and no data. |
 | `/mcp/healthz` | `GET` | 200, public | The AI-assistant endpoint's health check. Returns no data. |
@@ -332,6 +381,8 @@ that connects to the stats database:
 | The connection tester (`connection-tester`) | Does not connect to the stats database | Does not connect to the stats database |
 | The AI-assistant endpoint (`mcp-server`) | Yes | Yes |
 | The AI service (`ai-server`) | Yes | Yes |
+| The built-in SQL runner (`executor`) | Yes | Yes |
+| Apply SQL submissions (`executor-api`) | Does not connect to the stats database | Does not connect to the stats database |
 | Scheduled jobs (`cron`) | Yes | Yes |
 | The web server (`nginx`) | Does not connect to the stats database | Does not connect to the stats database |
 | `mydba-admin` | Yes | Yes |

@@ -17,8 +17,11 @@ Then:
    start, while no user exists; a restart never resets a password
    ([Configuration](configuration.md#first-start-only)).
 
-Until a server has been added, the Dashboard shows **Welcome to MyDBA** with two buttons:
-**Add your first server** and **Install a licence**.
+Until a server has been added, the Dashboard shows **Welcome to MyDBA** with two buttons,
+**Add your first server** and **Paste your licence**, and, while no licence is installed,
+a **Get a free licence** link. MyDBA collects nothing until a licence is installed, so
+the order is: add your server, then paste the licence
+([Without a licence](licensing.md#without-a-licence)).
 
 ## Add your first server
 
@@ -75,10 +78,11 @@ sidebar and then **Add Connection**.
    `Connected` and the server's PostgreSQL version.
 4. Choose **Add Connection**.
 
-Free mode monitors one server; the dialog shows `Free mode: 1 server, not used yet`
-before the first one and `Free mode: 1 server, in use` after it. Your stats database,
-listed as **MyDBA stats database**, does not count. What a second server needs is in
-[Licensing](licensing.md#free-mode).
+With no licence installed you can add one server; the dialog shows
+`1 server can be added — collection is off until you install a licence`. Your stats
+database, listed as **MyDBA stats database**, does not count. A free licence
+(<https://mydba.dev/self-hosted/licence>) covers that one server; what more servers need
+is in [Licensing](licensing.md#getting-a-licence).
 
 ### Other databases on the same server
 
@@ -102,9 +106,12 @@ can leave the step with every database on **Not now**.
 
 ## What you will see and when
 
-After **Add Connection** the dialog says `Waiting for first data` and
-`MyDBA will start collecting within a minute.` On the image this guide was checked
-against, the first data for a new server was stored 11 seconds after it was added.
+With a licence installed, after **Add Connection** the dialog says
+`Waiting for first data` and `MyDBA will start collecting within a minute.` On the image
+this guide was checked against, the first data for a new server was stored 11 seconds
+after it was added. With no licence it says the connection is saved but MyDBA is not
+collecting; collection starts within about a minute of the licence being pasted, with
+nothing else to do.
 
 - **Within minutes:** the Dashboard lists the server with its health grade, and the
   pages under **Investigate** and **Database Health** show it once you choose it in the

@@ -60,10 +60,11 @@ Before you start, know the limits this installation has:
   (`AssignPublicIp: DISABLED`) and its security group admits port 8080 from one
   security group only, never from `0.0.0.0/0`. Keep any load balancer in front of it
   internal.
-- **Free mode is a free trial on one server, with no time limit, and needs no
-  licence.** A licence covers every server you monitor, including the first: an
-  offline signed file, bound to this installation's ID
-  ([Licensing](licensing.md#free-mode)).
+- **MyDBA collects nothing until a licence is installed.** Without one the dashboard
+  works and you can add one server. A free licence for one server comes from
+  <https://mydba.dev/self-hosted/licence> and is renewed yearly at no cost; a paid
+  licence covers more. A licence is a signed file checked offline: MyDBA never contacts
+  us and sends no usage data ([Licensing](licensing.md#without-a-licence)).
 - **AI works only with your own provider key**, entered in Settings, AI
   ([AI](ai.md#setting-it-up)).
 
@@ -231,7 +232,7 @@ Amazon RDS documentation on SSL/TLS connections says where), and put it next to 
 Dockerfile:
 
 ```dockerfile
-FROM ghcr.io/philmcc/mydba:1.3.0-rc.5
+FROM ghcr.io/philmcc/mydba:1.3.0
 COPY global-bundle.pem /etc/mydba/tls/rds-global-bundle.pem
 RUN chmod 644 /etc/mydba/tls/rds-global-bundle.pem
 ```
@@ -304,8 +305,10 @@ aws ecs execute-command --cluster "$CLUSTER" --task "$TASK" --container mydba \
 ```
 
 `"healthy": true` means the stats database, the migrations, every program in the
-container, the web interface and the collector all answered. `installation_id` is
-this installation's ID: a licence is issued for it
+container, the web interface and the collector all answered. Until a licence is
+installed the `licence` check warns that nothing is collected yet
+([Without a licence](licensing.md#without-a-licence)). `installation_id` is
+this installation's ID: a paid licence is issued for it
 ([Your installation ID](licensing.md#your-installation-id)). The container also
 prints it in its log on every start:
 

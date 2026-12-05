@@ -9,8 +9,9 @@ from another program. MyDBA has it built in.
   never runs anything on your databases for it, and it cannot change any MyDBA setting.
 - **It needs no AI key in MyDBA.** The model is the one in your assistant. This is
   separate from MyDBA's own AI features ([AI](ai.md)).
-- **It works in free mode** and with any licence that is valid, expiring or expired
-  ([Licensing](licensing.md#limits-expiry-and-renewal)).
+- **It works with any licence**, free or paid, valid, expiring or expired, and with no
+  licence installed; without a working licence nothing new is collected, so it reads
+  what is already stored ([Licensing](licensing.md#limits-expiry-and-renewal)).
 
 ## What you can ask
 

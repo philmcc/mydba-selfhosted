@@ -6,7 +6,7 @@ holds this file, `docs/` and `deploy/`.
 
 ## What you are installing
 
-MyDBA monitors PostgreSQL servers and runs as one Docker container with a web interface on port 8080. It keeps everything it stores in a PostgreSQL database of its own, the stats database, which you point it at and which must hold nothing else. It starts in free mode, which monitors one server and needs no licence.
+MyDBA monitors PostgreSQL servers and runs as one Docker container with a web interface on port 8080. It keeps everything it stores in a PostgreSQL database of its own, the stats database, which you point it at and which must hold nothing else. It starts without a licence, collecting nothing until the human pastes one in Settings → License (a free licence for one server comes from https://mydba.dev/self-hosted/licence).
 
 ## Ask the human these four questions, and no others
 
@@ -18,7 +18,7 @@ MyDBA monitors PostgreSQL servers and runs as one Docker container with a web in
 4. Where should the secrets be kept (the stats database password and the first
    administrator's password)?
 
-Do not ask for a licence. MyDBA starts in free mode: a free trial on one server, with no time limit (a licence, which covers every server including the first, can come later).
+Do not ask for a licence. MyDBA installs and starts without one; the human gets a licence afterwards (a free one for one server at https://mydba.dev/self-hosted/licence) and pastes it in Settings → License. Until then nothing is collected, and `mydba-selfcheck` warns about it while still reporting `"healthy": true`.
 
 Take what follows from the answers, without asking again:
 
@@ -79,7 +79,7 @@ database or on that server. "Other data" is any table, view, sequence, function,
 procedure or type in any schema that is not PostgreSQL's own and does not belong to an
 extension. The roles are the ones MyDBA creates, grants to and sets passwords on
 (`authenticator`, `authenticated`, `web_anon`, `collector_role`, `collector_writer`,
-`webhook_service`, `mcp_service`, `ai_service`, `mydba_statsdb_monitor`): on a server
+`webhook_service`, `mcp_service`, `ai_service`, `executor_api`, `mydba_statsdb_monitor`): on a server
 that already has any of them (another MyDBA, PostgREST, Supabase or other software),
 MyDBA's first start would take them over and break what uses them. Both checks pass
 for a database that is already MyDBA's.
@@ -105,7 +105,7 @@ psql -XAtc "SELECT current_setting('server_version_num')::int / 10000"
 psql -XAtc "SELECT to_regclass('public.self_hosted_config') IS NOT NULL"
 psql -XAtc "SELECT (SELECT count(*) FROM pg_class c WHERE c.relkind IN ('r','p','v','m','f','S','c') AND c.relnamespace = n.oid AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')) + (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = n.oid AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')) + (SELECT count(*) FROM pg_type t WHERE t.typnamespace = n.oid AND t.typrelid = 0 AND NOT EXISTS (SELECT 1 FROM pg_type e WHERE e.typarray = t.oid) AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')) AS objects, n.nspname FROM pg_namespace n WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp\_%' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_namespace'::regclass AND d.objid = n.oid AND d.deptype = 'e')"
 psql -XAtc "SELECT rolcreaterole OR rolsuper FROM pg_roles WHERE rolname = current_user"
-psql -XAtc "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('ai_service','authenticated','authenticator','collector_role','collector_writer','mcp_service','mydba_statsdb_monitor','web_anon','webhook_service')"
+psql -XAtc "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('ai_service','authenticated','authenticator','collector_role','collector_writer','executor_api','mcp_service','mydba_statsdb_monitor','web_anon','webhook_service')"
 unset PGPASSWORD
 ```
 
@@ -537,6 +537,8 @@ Installation ID:    <mydba-selfcheck | jq -r .installation_id>
 Image version:      <mydba-selfcheck | jq -r .image_version>
 
 Next step: Sign in, add your first server: docs/first-steps.md
+Then install a licence: nothing is collected until one is pasted in Settings → License.
+A free licence for one server: https://mydba.dev/self-hosted/licence (docs/licensing.md)
 After signing in, remove the administrator password from where it is stored
 (docs/install-docker-compose.md step 4, docs/install-kubernetes.md step 6, or
 docs/install-ecs.md step 5): MyDBA keeps it in the stats database.

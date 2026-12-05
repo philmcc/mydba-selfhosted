@@ -5,9 +5,10 @@ collects statistics from the servers you add, scores their health continuously, 
 their queries, waits, locks and vacuum activity, and sends alerts to the channels you
 choose. Everything it collects is stored in a PostgreSQL database you provide, and
 nothing leaves your network unless you set up an alert channel, AI with your own
-provider key, or Amazon RDS log collection. Free mode is a free trial on one server,
-with no time limit and no licence. A licence covers every server you monitor, including
-the first; it is an offline file that MyDBA checks without contacting anyone.
+provider key, or Amazon RDS log collection. MyDBA needs a licence to collect data: a
+free licence for one server comes from <https://mydba.dev/self-hosted/licence> and is
+renewed yearly at no cost, and a paid licence covers more. A licence is a file MyDBA
+checks offline, without contacting anyone, and it sends no usage data.
 
 ## Try it in five minutes
 
@@ -23,7 +24,7 @@ From the top of this repository:
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.5' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
@@ -34,7 +35,8 @@ docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id}'
 ```
 
 Open <http://127.0.0.1:8080> and sign in as `admin@example.com` with the password
-`change-me-trial-password`.
+`change-me-trial-password`. Add a server, then paste a licence in
+**Settings → License**: without one the dashboard works but nothing is collected.
 
 ## Install it properly
 
@@ -53,12 +55,15 @@ Install against a stats database you run and back up, following one of these:
 
 The details are in [Requirements](docs/requirements.md).
 
-## Free mode and licences
+## Licences
 
-Without a licence MyDBA is a free trial on one server, with no time limit. A licence
-covers every server you monitor, including the first. Contact us at support@mydba.dev for a licence.
+Without a licence the dashboard works and you can add one server, but nothing is
+collected. A free licence for one server takes a minute: get it at
+<https://mydba.dev/self-hosted/licence> and renew it yearly at no cost. For more servers,
+contact us at support@mydba.dev for a paid licence. A licence is a file MyDBA checks
+offline: it never contacts us and sends no usage data.
 
-How free mode, the installation ID and licence files work is in
+How licences, the installation ID and licence files work is in
 [Licensing](docs/licensing.md).
 
 ## Documentation

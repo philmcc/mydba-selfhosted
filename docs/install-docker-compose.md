@@ -25,10 +25,11 @@ Before you start, know the limits this installation has:
 - **The stats database holds nothing else.**
 - **Never expose MyDBA's port to the internet.** The Compose file publishes it on
   127.0.0.1 only; reach it through a TLS reverse proxy or an SSH tunnel.
-- **Free mode is a free trial on one server, with no time limit, and needs no
-  licence.** A licence covers every server you monitor, including the first: an
-  offline signed file, bound to this installation's ID
-  ([Licensing](licensing.md#free-mode)).
+- **MyDBA collects nothing until a licence is installed.** Without one the dashboard
+  works and you can add one server. A free licence for one server comes from
+  <https://mydba.dev/self-hosted/licence> and is renewed yearly at no cost; a paid
+  licence covers more. A licence is a signed file checked offline: MyDBA never contacts
+  us and sends no usage data ([Licensing](licensing.md#without-a-licence)).
 - **AI works only with your own provider key**, entered in Settings, AI
   ([AI](ai.md#setting-it-up)).
 
@@ -104,8 +105,10 @@ docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id, im
 container, the web interface and the collector all answered. `not_ok` lists any check
 that is not `ok`, with what to do: a `warning` there (for example a licence that covers
 fewer servers than are configured, or a failing scheduled job) leaves MyDBA healthy, so
-read it even when `healthy` is `true`. `installation_id` is
-this installation's ID: a licence is issued for it
+read it even when `healthy` is `true`. Until a licence is installed the `licence` check
+is such a warning: nothing is collected yet ([Without a licence](licensing.md#without-a-licence)).
+`installation_id` is
+this installation's ID: a paid licence is issued for it
 ([Your installation ID](licensing.md#your-installation-id)). The container also
 prints it in its log on every start:
 
@@ -155,7 +158,7 @@ roles only if nothing else on that PostgreSQL server uses these names:
 
 ```bash doctest group=compose-install
 psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE mydba_stats'
-psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, mydba_statsdb_monitor'
+psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, executor_api, mydba_statsdb_monitor'
 ```
 
 The role you created for MyDBA is left for you to remove. Delete this installation's
@@ -173,7 +176,7 @@ install with the steps above instead.
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0-rc.5' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
@@ -184,9 +187,10 @@ docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id}'
 ```
 
 Open <http://127.0.0.1:8080> and sign in as `admin@example.com` with the password
-`change-me-trial-password`, then change it in Settings. Free mode monitors one server,
-so you can add a server of your own straight away
-([First steps](first-steps.md#add-your-first-server)).
+`change-me-trial-password`, then change it in Settings. Add a server of your own
+([First steps](first-steps.md#add-your-first-server)), then paste a licence in
+**Settings → License**: nothing is collected until one is installed, and a free licence
+for one server comes from <https://mydba.dev/self-hosted/licence>.
 
 When you have finished, remove the trial and everything it stored:
 
