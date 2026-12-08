@@ -123,7 +123,7 @@ and port). The order matters for licences ([Licences](#licences-and-waiting-for-
 | Key | Required | What it is |
 |---|---|---|
 | `slug` | yes | The entry's permanent name: 3 to 64 lowercase letters, digits and dashes (`orders-prod`). MyDBA tells entries apart by slug. Change the host, port, name or login later and the history is kept; a new slug is a new server. |
-| `name` | no | The name shown in the interface. Defaults to the slug. |
+| `name` | no | The name of the database connection shown in the interface. Defaults to the slug. It does not name the server (PostgreSQL instance) or its cluster: an administrator names those in the interface ([Name your clusters and servers](first-steps.md#name-your-clusters-and-servers)). |
 | `host` | yes | DNS name or IP address, as the container sees it. Each host and port may appear once in the file. |
 | `port` | no | Default `5432`. |
 | `ssl_mode` | no | `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`. Default `require`. |
@@ -370,6 +370,9 @@ Open **Monitoring Targets**. In file mode:
   **Alerts** pages.
 - The `Monitor this database` switches on the **Databases (what's monitored)** tab are
   not there either: the file decides which databases are monitored.
+- The pencil next to a cluster's or a server's name is still there: the file does not
+  name servers or clusters, so an administrator names them in the interface
+  ([Name your clusters and servers](first-steps.md#name-your-clusters-and-servers)).
 - On a server's write login, the page says that write logins are managed by your config
   file.
 - If the last pass could not apply the file, the banner turns into an error: it lists

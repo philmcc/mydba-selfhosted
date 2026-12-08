@@ -76,7 +76,10 @@ sidebar and then **Add Connection**.
    installation: grant `CONNECT` on each database you add in the dialog.
 2. In the dialog, fill in **Connection Name**, **Host**, **Port**, **Database**,
    **Username**, **Password** and **SSL Mode**, or paste a connection string under
-   **Quick Connect**.
+   **Quick Connect**. **Instance Display Name (optional)** names the PostgreSQL server
+   itself, separately from this database connection (for example `Orders primary`).
+   Leave it empty and the server is shown by the name MyDBA reads from it; you can name
+   it, and its cluster, later ([Name your clusters and servers](#name-your-clusters-and-servers)).
 3. Choose **Test Connection**. It runs from the MyDBA container, the same place MyDBA
    collects from, so a pass means collection will work. On success it shows
    `Connected` and the server's PostgreSQL version.
@@ -128,6 +131,34 @@ nothing else to do.
   Analysis page need 7 days of system-metric history and the capacity question 14
   (before that they say there is not enough history, and nothing is sent); trend, drift
   and runway insights compare against about 30 days of history.
+
+## Name your clusters and servers
+
+Until you name them, a cluster and each server (PostgreSQL instance) in it are shown by
+the name MyDBA reads from the server, which is usually its host and port. An
+administrator can give each one a name of its own. A name is a label only: it does not
+change how MyDBA connects to the server or collects from it, and the history stays where
+it is.
+
+1. Open **Monitoring Targets**.
+2. Next to a cluster's name, or a server's name, choose the pencil (**Edit cluster
+   name** or **Edit instance name**). The host and port stay shown next to a server's
+   name.
+3. Type the name (up to 255 characters) and choose **Save**.
+
+The same pencil is next to the title of a cluster's overview page and a server's overview
+page. The name you save is used across the interface, including the connection picker in
+the top bar, the overview pages and the AI Analysis server picker.
+
+- **Back to the original name:** clear the field and choose **Save**. The editor says
+  which name it falls back to.
+- **A server on its own** (no replicas) is shown by the server's name, so name the
+  server. A cluster heading has a pencil once MyDBA has recorded the server as part of a
+  cluster.
+- **Only administrators** see the pencil. A member sees the names but cannot change them.
+- **Config-file mode:** the `name` key in the servers file names the database connection,
+  not the server or the cluster. Server and cluster names are still set here, in the
+  interface ([Manage servers from a file](servers-file.md#what-the-screen-shows)).
 
 ## Add people
 

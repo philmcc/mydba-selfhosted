@@ -39,7 +39,8 @@ tied to an installation, so you do not need your installation ID for it.
 **Settings → License** shows it as `Free licence`.
 
 **A paid licence** covers more servers, every server you monitor including the first.
-Contact us at support@mydba.dev. Include your installation ID and the number of servers
+Ask for a quote with **Need more servers?** on <https://mydba.dev/self-hosted/licence>, or
+contact us at support@mydba.dev. Include your installation ID and the number of servers
 you want to monitor. Licence terms are provided with your licence.
 
 Either way a licence is a file. MyDBA checks it offline, inside the container: it never

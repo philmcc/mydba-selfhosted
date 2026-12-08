@@ -8,7 +8,15 @@ to an older image once a newer one has migrated the database.
 ## 1.4.0
 
 Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
-`linux/arm64`. It follows 1.4.0-rc.2 and 1.3.0.
+`linux/arm64`, digest `sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56`. It follows 1.4.0-rc.2 and 1.3.0.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.4.0@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
 
 ### Before you upgrade
 
