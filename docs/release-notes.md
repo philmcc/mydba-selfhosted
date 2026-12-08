@@ -5,6 +5,35 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
+## 1.5.1
+
+Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
+`linux/arm64`. It follows 1.5.0.
+
+### Before you upgrade
+
+- **Nothing to do** beyond the usual backup of the stats database. Four database
+  migrations apply when the new image starts. Cluster groupings already on the
+  **Topology** page are corrected on the next discovery pass (every five minutes).
+- **Helm chart 0.3.2** changes only its version and `appVersion`.
+
+### Changes since 1.5.0
+
+- **The Topology page shows only what is there.** Replica discovery no longer counts
+  logical replication clients (subscriptions, AWS DMS), base backups or WAL archivers
+  (`pg_receivewal`, Barman) as replicas, so they no longer appear as `Not monitored`
+  servers.
+- **A replica is matched to its own entry.** A replica is paired with its primary by the
+  PostgreSQL system identifier both report, not by address, so an Amazon RDS replica that
+  the primary sees at an internal address is no longer shown twice.
+- **Clusters stay put.** Two primaries are never merged into one cluster, an unchanged
+  estate adds no new cluster rows, and a cluster no longer keeps the name of a server that
+  has left it. Clusters left behind by the old behaviour are removed by a daily job when
+  nothing refers to them, and stay hidden otherwise.
+- **Discovery is always on.** It never adds a server to monitor or to your licence; it
+  only groups the servers you have into clusters ([Replicas and
+  clusters](servers-file.md#replicas-and-clusters)).
+
 ## 1.5.0
 
 Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
@@ -12,7 +41,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
+cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -51,7 +80,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -107,7 +136,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -144,7 +173,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.0`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.1`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -195,7 +224,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.5.0 \
+  cosign verify ghcr.io/philmcc/mydba:1.5.1 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed

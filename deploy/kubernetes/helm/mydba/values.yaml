@@ -9,7 +9,7 @@
 image:
   # Required: the full image reference including its version (a tag that is not
   # "latest", or a digest).
-  reference: "ghcr.io/philmcc/mydba:1.5.0"
+  reference: "ghcr.io/philmcc/mydba:1.5.1"
 
 # Names of Secrets (type kubernetes.io/dockerconfigjson) for pulling the image
 # from a private registry.

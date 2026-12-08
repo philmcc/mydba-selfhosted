@@ -281,6 +281,32 @@ no `region`, `provider: rds` with a `cluster_identifier`, or credentials other t
       aws: aws_rds, eu-west-2, instance billing, log collection on (IAM role)
 ```
 
+### Replicas and clusters
+
+The file is the only list of servers MyDBA monitors. Replica discovery never adds a
+server to it, never monitors a server you did not list, and never counts towards your
+licence. All it does is draw the **Topology** page: which of your listed servers are
+the primary and replicas of one cluster.
+
+- **A primary and its streaming replicas, all in the file.** MyDBA puts them in one
+  cluster. It matches a replica to its primary by the PostgreSQL system identifier
+  (both report the same one), not by address, so a replica that the primary sees at
+  an internal address (as Amazon RDS replicas are) is still matched to its own entry
+  in the file.
+- **A streaming replica that is not in the file.** It is shown in the cluster as
+  `Not monitored`, so you can see it exists. Nothing is collected from it. Add it to
+  the file to monitor it.
+- **Logical replication subscribers, AWS DMS tasks, `pg_basebackup` and WAL archivers
+  (`pg_receivewal`, Barman).** These are not replicas and are never shown as servers.
+- **Aurora.** A writer and its readers are grouped from `aurora_replica_status()`, the
+  same way, when each is in the file with its own instance address.
+- **Two primaries never share a cluster.** A server cluster keeps its name and its
+  members from one sync to the next: an unchanged estate adds no new rows.
+
+Discovery is always on and there is no setting for it: the Topology page, a cluster's
+health grade (its worst server) and failover detection all depend on each server
+knowing its cluster.
+
 ### An editor schema
 
 `deploy/servers-file/servers.schema.json` is a JSON Schema for the file. Point your
@@ -370,7 +396,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.0 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.1 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -574,7 +600,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.0 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.1 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 

@@ -133,7 +133,7 @@ Read by Docker Compose to fill in the Compose files. MyDBA does not read them.
 
 | Variable | Default | What it does | Takes effect |
 |---|---|---|---|
-| `MYDBA_IMAGE` | none | The MyDBA image with its version, for example `ghcr.io/philmcc/mydba:1.5.0`. Change it to upgrade ([Upgrading](upgrading.md#steps)). | `docker compose up -d` |
+| `MYDBA_IMAGE` | none | The MyDBA image with its version, for example `ghcr.io/philmcc/mydba:1.5.1`. Change it to upgrade ([Upgrading](upgrading.md#steps)). | `docker compose up -d` |
 | `MYDBA_PORT` | `8080` | The port on the container host's loopback address (127.0.0.1) where MyDBA answers. | `docker compose up -d` |
 | `MYDBA_EVAL_POSTGRES_IMAGE` | `postgres:18` | In `compose.eval.yml` only: the PostgreSQL image of the trial's stats database. | `docker compose up -d` |
 
