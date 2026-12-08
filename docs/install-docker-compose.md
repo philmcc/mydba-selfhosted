@@ -158,7 +158,7 @@ roles only if nothing else on that PostgreSQL server uses these names:
 
 ```bash doctest group=compose-install
 psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE mydba_stats'
-psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, executor_api, mydba_statsdb_monitor'
+psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, executor_api, mydba_servers_file, mydba_statsdb_monitor'
 ```
 
 The role you created for MyDBA is left for you to remove. Delete this installation's
@@ -176,7 +176,7 @@ install with the steps above instead.
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.3.0' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.4.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```

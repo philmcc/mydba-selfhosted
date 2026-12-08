@@ -5,8 +5,8 @@ its secrets live, and what it stores.
 
 ## What runs in the container
 
-One container runs ten programs under a process supervisor (`supervisord`, as
-root). `supervisorctl status` inside the container lists the same ten.
+One container runs eleven programs under a process supervisor (`supervisord`, as
+root). `supervisorctl status` inside the container lists the same eleven.
 
 | Program | What it does | Listens on | Runs as |
 |---|---|---|---|
@@ -17,6 +17,7 @@ root). `supervisorctl status` inside the container lists the same ten.
 | `connection-tester` | Backs **Test connection** when you add a server: it connects from the container to the server you entered. | `127.0.0.1:3210` | `root` |
 | `mcp-server` | The endpoint AI assistants connect to (`/mcp`). | `127.0.0.1:3500` | `root` |
 | `cron` | Scheduled jobs: alert evaluation, health scoring, summaries and removing old history. | nothing | `root` |
+| `servers-file-sync` | Applies the servers file (`MYDBA_SERVERS_FILE`) every minute, with a login of its own, `mydba_servers_file`, whose password changes on every start. Without the setting it does nothing. | nothing | `root` |
 | `ai-server` | The AI features. It answers "AI is not set up" until an administrator sets up a provider. | `127.0.0.1:3100` | `mydba-ai` |
 | `executor` | The built-in SQL runner: applies the changes an administrator approves to the server they are for, with the write login stored for that server. | nothing | `mydba-runner` |
 | `executor-api` | Receives **Apply SQL** submissions from the interface and passes them to the API with your session. | `127.0.0.1:3300` | `mydba-executor-api` |
@@ -41,7 +42,7 @@ an empty environment rather than the one the other programs share. The runner lo
 in to the stats database with a login of its own, `executor_api`, whose password
 changes on every start and is kept in a file only `mydba-runner` can read; it holds
 the installation encryption key too, because it decrypts the write logins with it.
-The submission service holds no secret. The other seven programs run as root.
+The submission service holds no secret. The other eight programs run as root.
 
 ## Outbound connections
 
@@ -384,6 +385,7 @@ that connects to the stats database:
 | The built-in SQL runner (`executor`) | Yes | Yes |
 | Apply SQL submissions (`executor-api`) | Does not connect to the stats database | Does not connect to the stats database |
 | Scheduled jobs (`cron`) | Yes | Yes |
+| The servers file (`servers-file-sync`, and the start-up's first apply) | Yes | Yes |
 | The web server (`nginx`) | Does not connect to the stats database | Does not connect to the stats database |
 | `mydba-admin` | Yes | Yes |
 | `mydba-selfcheck` | Yes | Yes |

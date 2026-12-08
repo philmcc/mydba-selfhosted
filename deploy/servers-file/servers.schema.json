@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MyDBA servers file",
+  "description": "The servers and databases a self-hosted MyDBA installation monitors (MYDBA_SERVERS_FILE). Secrets are never literals: use ${VARIABLE} or a *_file path. The collector's loader (mydba-admin servers check) has the final say; this schema is for editors and AI assistants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["servers"],
+  "properties": {
+    "servers": {
+      "description": "One entry per PostgreSQL server. Collection is admitted in file order up to the licence's server limit.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/server" }
+    }
+  },
+  "$defs": {
+    "environmentReference": {
+      "description": "Exactly one environment variable reference, for example ${ORDERS_MONITOR_PASSWORD}. A literal password is refused.",
+      "type": "string",
+      "pattern": "^\\$\\{[A-Z0-9_]+\\}$"
+    },
+    "login": {
+      "description": "A username and its password: both or neither. Every secret is a ${VARIABLE} reference or a mounted file.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "username": { "type": "string", "minLength": 1, "description": "The monitoring login." },
+        "password": { "$ref": "#/$defs/environmentReference" },
+        "password_file": { "type": "string", "minLength": 1, "description": "Path inside the container of a file holding the password. Trailing whitespace is trimmed. Use instead of password." },
+        "write_username": { "type": "string", "minLength": 1, "description": "The login the built-in SQL runner uses for changes you approve. File-managed: an entry without one has none." },
+        "write_password": { "$ref": "#/$defs/environmentReference" },
+        "write_password_file": { "type": "string", "minLength": 1, "description": "Path of a file holding the write password. Use instead of write_password." }
+      }
+    },
+    "database": {
+      "description": "One database in a list. Without its own login it uses the server's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "The database name." },
+        "username": { "type": "string", "minLength": 1 },
+        "password": { "$ref": "#/$defs/environmentReference" },
+        "password_file": { "type": "string", "minLength": 1 },
+        "write_username": { "type": "string", "minLength": 1 },
+        "write_password": { "$ref": "#/$defs/environmentReference" },
+        "write_password_file": { "type": "string", "minLength": 1 }
+      }
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "host", "username"],
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z0-9-]{3,64}$", "description": "The entry's permanent name: 3 to 64 lowercase letters, digits and dashes. Keep it when you change anything else." },
+        "name": { "type": "string", "description": "Display name. Defaults to the slug." },
+        "host": { "type": "string", "minLength": 1, "description": "DNS name or IP address, as the container sees it. Each host and port can appear once." },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 5432 },
+        "ssl_mode": { "enum": ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"], "default": "require" },
+        "database": { "type": "string", "minLength": 1, "default": "postgres", "description": "The database the server's own entry connects to." },
+        "databases": {
+          "description": "\"all\" monitors every database on the server, now and later. A list monitors exactly those. Omitted: only `database`.",
+          "oneOf": [
+            { "const": "all" },
+            { "type": "array", "items": { "$ref": "#/$defs/database" } }
+          ]
+        },
+        "exclude": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Databases to leave out. Only with databases: all." },
+        "logins": {
+          "type": "object",
+          "description": "Per-database logins, keyed by database name. Only with databases: all.",
+          "additionalProperties": { "$ref": "#/$defs/login" }
+        },
+        "username": { "type": "string", "minLength": 1, "description": "The server's monitoring login." },
+        "password": { "$ref": "#/$defs/environmentReference" },
+        "password_file": { "type": "string", "minLength": 1 },
+        "write_username": { "type": "string", "minLength": 1 },
+        "write_password": { "$ref": "#/$defs/environmentReference" },
+        "write_password_file": { "type": "string", "minLength": 1 }
+      },
+      "anyOf": [
+        { "required": ["password"] },
+        { "required": ["password_file"] }
+      ]
+    }
+  }
+}

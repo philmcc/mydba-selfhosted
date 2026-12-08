@@ -1,0 +1,55 @@
+# MyDBA servers file: the PostgreSQL servers and databases MyDBA monitors.
+#
+# Keep this file in Git. Mount it into the container at /etc/mydba/servers.yaml and set
+# MYDBA_SERVERS_FILE=/etc/mydba/servers.yaml. Guide: docs/servers-file.md
+# Check it before you deploy it: the commands are in the guide, "Check a file before
+# you deploy it" (docs/servers-file.md).
+#
+# Passwords never go in this file. Each one is either a ${VARIABLE} reference
+# (the variable is set in the container's environment) or a *_file path to a mounted
+# secret. A literal password is refused.
+#
+# A login is a username and its password. They always come as a pair.
+
+servers:
+  # One entry per PostgreSQL server. `slug` is the entry's permanent name: change the
+  # host, port or login later and MyDBA keeps the history; a new slug is a new server.
+  - slug: orders-prod
+    name: Orders (production)
+    host: orders.db.internal
+    port: 5432
+    ssl_mode: require                 # disable, allow, prefer, require, verify-ca, verify-full
+    username: mydba_monitor
+    password_file: /run/secrets/orders-prod-monitor
+    databases: all                    # every database on the server, now and later
+    exclude:                          # databases to leave out of "all"
+      - scratch
+    logins:                           # databases under "all" that need a different login
+      reporting:
+        username: reporting_monitor
+        password_file: /run/secrets/orders-reporting-monitor
+
+  # A server where you pick the databases yourself.
+  - slug: shared-pg
+    name: Shared PostgreSQL
+    host: shared.db.internal
+    username: mydba_monitor
+    password: ${SHARED_PG_MONITOR_PASSWORD}
+    databases:
+      - name: app                     # uses the server's login above
+      - name: billing                 # needs its own login
+        username: billing_monitor
+        password: ${SHARED_PG_BILLING_PASSWORD}
+
+  # Optional: a second, write-capable login, used only by the built-in SQL runner for
+  # changes you approve. Leave it out unless you use the runner.
+  - slug: analytics
+    host: analytics.db.internal
+    port: 5433
+    username: mydba_monitor
+    password: ${ANALYTICS_MONITOR_PASSWORD}
+    write_username: mydba_runner
+    write_password: ${ANALYTICS_RUNNER_PASSWORD}
+    # No `databases:` line: only the server's own database is monitored
+    # (`postgres`, or the one you name with `database:`).
+    database: analytics

@@ -5,8 +5,11 @@ let it read what MyDBA has collected and ask it questions about your databases i
 words. This uses MCP (Model Context Protocol), a standard way for an assistant to read
 from another program. MyDBA has it built in.
 
-- **It only reads.** The assistant sees the monitoring data MyDBA has collected. MyDBA
-  never runs anything on your databases for it, and it cannot change any MyDBA setting.
+- **It reads, and can change alert rules only if you allow it.** The assistant sees the
+  monitoring data MyDBA has collected. MyDBA never runs anything on your databases for
+  it. The one thing it can change is alert rules, and only with a token an administrator
+  has allowed to ([Discuss and tune alerts](#discuss-and-tune-alerts)); it cannot change
+  any other MyDBA setting.
 - **It needs no AI key in MyDBA.** The model is the one in your assistant. This is
   separate from MyDBA's own AI features ([AI](ai.md)).
 - **It works with any licence**, free or paid, valid, expiring or expired, and with no
@@ -28,6 +31,9 @@ Once connected, ask in your own words. For example:
 | Vacuum and bloat | "Which tables are overdue for vacuum?" |
 | Capacity | "How long until the disk is full at the current growth rate?" |
 | A change you plan to make | "Here is the DDL I plan to run. What does MyDBA's data say about the risk?" |
+| Which alerts are noisy | "Which of my alerts fired most in the last week, and which never fired?" |
+| Whether to change an alert | "My high CPU alert fires every afternoon. What would happen if I raised it to 90%?" |
+| Which alerts you are missing | "Given what MyDBA has found, which alerts should I add?" |
 
 The assistant answers from collected data only. If MyDBA has not collected something,
 it says so.
@@ -86,7 +92,35 @@ You also choose how long the token lasts: 30, 90, 180 or 365 days.
 - **A user's tokens are revoked for good** when the user is disabled, or their password
   is changed or reset. Enabling the user again does not bring the tokens back.
 - **Administrator changes cannot be made through an assistant**, even with an
-  administrator's token.
+  administrator's token. The one exception is alert rules, on a token an administrator
+  has allowed to change them ([Discuss and tune alerts](#discuss-and-tune-alerts)).
+
+## Discuss and tune alerts
+
+Any token can be used to talk about alerts: what fired, how often, on which servers, which
+rules never fire, and what the rule's metric actually looked like over the last days.
+The assistant can also show what a different repeat interval would have done to the
+notifications you got. That last part only regroups what was recorded; it cannot tell you
+about notifications that were never sent.
+
+**Letting the assistant change alert rules.** An administrator can allow one of their own
+tokens to change alert rules: in **Settings → AI assistant access (MCP)**, under **Your
+tokens**, tick **Can change alert rules** on that token. With such a token the assistant
+can change a rule's threshold, window, severity, name and timings, switch a rule off or
+back on, and add a new rule. It works like this:
+
+- **Every change is shown to you first.** The assistant gets a preview of the rule before
+  and after, and nothing changes until it sends the change again with your agreement.
+  If someone else changed the rule in between, the change is refused and the assistant
+  has to preview again.
+- **It cannot delete rules or change where alerts are sent.** To stop a rule, it switches
+  it off. A new rule goes to your organisation's default alert channel; to send a rule
+  somewhere else, edit it in **Alerts**.
+- **Every change is recorded**, with who made it, whether it came from the dashboard or
+  an assistant, and the token used. Ask the assistant "what changed on this rule?" to see
+  the history.
+- A member's token, or an administrator's token without the tick, can still preview
+  changes but not make them.
 
 ## Check it is running
 

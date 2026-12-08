@@ -9,7 +9,7 @@
 image:
   # Required: the full image reference including its version (a tag that is not
   # "latest", or a digest).
-  reference: "ghcr.io/philmcc/mydba:1.3.0"
+  reference: "ghcr.io/philmcc/mydba:1.4.0"
 
 # Names of Secrets (type kubernetes.io/dockerconfigjson) for pulling the image
 # from a private registry.
@@ -66,6 +66,31 @@ licence:
   # Settings, License, or, with none, nothing is collected (a free licence for one
   # server: https://mydba.dev/self-hosted/licence).
   existingSecret: ""
+
+# The servers and databases MyDBA monitors, kept in a file instead of added in the
+# web interface (docs/servers-file.md). `content` is the whole file as text: the chart
+# puts it in a ConfigMap, mounts it read-only at /etc/mydba/servers.yaml and sets
+# MYDBA_SERVERS_FILE. Leave it empty to manage servers in the web interface. Never
+# put a password in it: write ${VARIABLE} and set the variable under extraEnv from
+# a Secret, or use password_file with existingSecretMounts. A change to `content`
+# replaces the pod on `helm upgrade`.
+#
+# serversFile:
+#   content: |
+#     servers:
+#       - slug: orders-prod
+#         host: orders.db.internal
+#         username: mydba_monitor
+#         password: ${ORDERS_MONITOR_PASSWORD}
+#         databases: all
+serversFile:
+  content: ""
+  # Secrets to mount as directories, for password_file entries. Each secretName is an
+  # existing Secret in this namespace; its keys appear as files under mountPath, e.g.
+  # mountPath /run/secrets/orders with key password is password_file: /run/secrets/orders/password.
+  existingSecretMounts: []
+  #  - secretName: orders-monitor-password
+  #    mountPath: /run/secrets/orders
 
 # How long the first start, or an upgrade, may take before the web port answers.
 # MyDBA applies its database migrations before it starts the web server: usually

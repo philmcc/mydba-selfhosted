@@ -3,8 +3,8 @@
 #   cp .env.example .env      # then edit .env: see docs/install-docker-compose.md
 #   docker compose up -d --wait
 #
-# Every setting is in .env. Edit this file only to mount a licence or TLS
-# certificate file (docs/configuration.md). The Compose project is named after
+# Every setting is in .env. Edit this file only to mount a licence, a TLS
+# certificate file or a servers file (docs/configuration.md, docs/servers-file.md). The Compose project is named after
 # the directory this file is in.
 
 services:
@@ -29,6 +29,12 @@ services:
       # - ./license.json:/etc/mydba/license.json:ro             # LICENSE_FILE
       # - ./tls/cert.pem:/etc/mydba/tls/cert.pem:ro             # TLS_CERT_FILE
       # - ./tls/key.pem:/etc/mydba/tls/key.pem:ro               # TLS_KEY_FILE
+      # The servers file, and any password files it names (docs/servers-file.md).
+      # Set MYDBA_SERVERS_FILE=/etc/mydba/servers.yaml in .env too. Passwords that
+      # the file names as an environment variable go in .env, or in a file you list in
+      # env_file.
+      # - ./servers.yaml:/etc/mydba/servers.yaml:ro             # MYDBA_SERVERS_FILE
+      # - ./secrets/orders-prod-monitor:/run/secrets/orders-prod-monitor:ro   # a password_file in servers.yaml
     restart: unless-stopped
     # The entrypoint and supervisord stop the services in turn; give them time.
     stop_grace_period: 30s

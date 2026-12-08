@@ -39,7 +39,7 @@ spec:
       # here; it does start with privilege escalation turned off (docs/security.md).
       containers:
         - name: mydba
-          image: ghcr.io/philmcc/mydba:1.3.0
+          image: ghcr.io/philmcc/mydba:1.4.0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -108,6 +108,14 @@ spec:
             # - name: tls                            # TLS_CERT_FILE and TLS_KEY_FILE
             #   mountPath: /etc/mydba/tls/server
             #   readOnly: true
+            # - name: servers-file                   # MYDBA_SERVERS_FILE (docs/servers-file.md)
+            #   mountPath: /etc/mydba/servers.yaml
+            #   subPath: servers.yaml
+            #   readOnly: true
+            # - name: orders-prod-monitor            # a password_file named in servers.yaml
+            #   mountPath: /run/secrets/orders-prod-monitor
+            #   subPath: password
+            #   readOnly: true
       volumes:
         - name: collector-state
           persistentVolumeClaim:
@@ -128,3 +136,14 @@ spec:
         #   secret:
         #     secretName: mydba-tls
         #     defaultMode: 0400
+        # kubectl create configmap mydba-servers-file --from-file=servers.yaml=./servers.yaml
+        # (set MYDBA_SERVERS_FILE=/etc/mydba/servers.yaml in config.env; a password the
+        # file writes as ${VARIABLE} is set as an environment variable from a Secret)
+        # - name: servers-file
+        #   configMap:
+        #     name: mydba-servers-file
+        # kubectl create secret generic orders-prod-monitor --from-file=password=./orders-prod-monitor.txt
+        # - name: orders-prod-monitor
+        #   secret:
+        #     secretName: orders-prod-monitor
+        #     defaultMode: 0444

@@ -26,7 +26,25 @@ data:
   {{- if .Values.licence.existingSecret }}
   LICENSE_FILE: "/etc/mydba/license.json"
   {{- end }}
+  {{- if .Values.serversFile.content }}
+  MYDBA_SERVERS_FILE: "/etc/mydba/servers.yaml"
+  {{- end }}
   {{- if .Values.tls.enabled }}
   TLS_CERT_FILE: "/etc/mydba/tls/server/tls.crt"
   TLS_KEY_FILE: "/etc/mydba/tls/server/tls.key"
   {{- end }}
+{{- if .Values.serversFile.content }}
+---
+# The servers file (docs/servers-file.md): the servers and databases MyDBA monitors.
+# It holds no passwords: those are ${VARIABLE} references (extraEnv) or password
+# files (serversFile.existingSecretMounts).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mydba.fullname" . }}-servers-file
+  labels:
+    {{- include "mydba.labels" . | nindent 4 }}
+data:
+  servers.yaml: |
+    {{- .Values.serversFile.content | nindent 4 }}
+{{- end }}

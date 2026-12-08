@@ -199,7 +199,7 @@ kubectl -n "$MYDBA_NAMESPACE" rollout restart deployment/mydba
    chmod 600 my-values.yaml
    cat > my-values.yaml <<'VALUES'
    image:
-     reference: ghcr.io/philmcc/mydba:1.3.0
+     reference: ghcr.io/philmcc/mydba:1.4.0
    statsDatabase:
      host: change-me-stats-database-host
      port: 5432
@@ -336,7 +336,7 @@ and drop the roles only if nothing else on that PostgreSQL server uses these nam
 
 ```bash manual
 psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE mydba_stats'
-psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, executor_api, mydba_statsdb_monitor'
+psql -d postgres -v ON_ERROR_STOP=1 -c 'DROP ROLE IF EXISTS authenticator, authenticated, web_anon, collector_role, collector_writer, webhook_service, mcp_service, ai_service, executor_api, mydba_servers_file, mydba_statsdb_monitor'
 ```
 
 The role you created for MyDBA is left for you to remove.

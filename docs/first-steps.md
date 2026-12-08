@@ -25,6 +25,10 @@ the order is: add your server, then paste the licence
 
 ## Add your first server
 
+Prefer to keep your servers in a file in Git, or have an AI assistant add them? Skip this
+section and use [Manage servers from a file](servers-file.md) instead. Once you use a
+servers file, servers can no longer be added in the web interface.
+
 Choose **Add your first server** on the Dashboard, or **Monitoring Targets** in the
 sidebar and then **Add Connection**.
 

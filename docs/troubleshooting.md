@@ -39,6 +39,7 @@ If you alert on the self-check, alert on the `licence` check's `status` (anythin
 | `retention` | A history table has failed clean-up three or more times in a row, so its old rows are not being removed (`warning`). | Read the `last_error` the detail points to and the container log ([Disk space](#disk-space)). |
 | `scheduled_jobs` | Some scheduled job runs in the last hour failed (`warning`); the detail names the jobs. | Read their output in `/var/log/dbtuner/cron.log` ([Scheduled jobs](#scheduled-jobs)). |
 | `executor_runner` | The built-in SQL runner has not reported within the expected time, is not configured on this start, or has not reported yet since the container started (`warning`, never `failed`: monitoring carries on, only approved changes wait). | Read the detail, then `supervisorctl status executor` and the container log (search for `executor_runner_not_configured`). Approved changes are applied again once it reports ([Security: the built-in SQL runner](security.md#what-the-built-in-sql-runner-can-do)). |
+| `servers_file` | Only with `MYDBA_SERVERS_FILE`: the last change to the servers file was not applied (`failed`; the detail names the first problem, and the configuration applied before stays in effect), servers in the file are waiting for a licence or over the licence's limit, or the file has not been applied yet (`warning`). Without the setting it is `ok`: "Not used: servers are managed in the web interface." | Run `mydba-admin servers check` ([Checking a servers file](#checking-a-servers-file)), fix the file and redeploy; for held servers, install a licence in **Settings → License**. |
 
 **Health endpoints.** For a load balancer or an orchestrator: `/healthz` answers HTTP
 200 only when the web server, the API and the stats database all answer; `/livez` is
@@ -228,6 +229,28 @@ could not prepare the baseline schema from <path>.
 could not prepare <file> for its transaction.
 ```
 
+**The servers file (`MYDBA_SERVERS_FILE`).** The first start with the setting stops
+when the file is missing, empty or has problems, or when it cannot be applied: MyDBA
+does not fall back to managing servers in the web interface. Mount the file at the path
+you set, fix what the message names (`mydba-admin servers check` lists every problem, see
+[Checking a servers file](#checking-a-servers-file)), or unset `MYDBA_SERVERS_FILE`. Once
+a servers file has been applied, a later start with the same problems does not stop: it
+logs a `WARNING`, keeps the configuration last applied, and `mydba-selfcheck` reports it
+(check `servers_file`).
+
+```text
+MYDBA_SERVERS_FILE must be the absolute path of the servers file inside the container (for example /etc/mydba/servers.yaml), got '<value>'.
+MYDBA_SERVERS_FILE is set to '<path>' but that file <reason>. On the first start with a servers file the file must be there: MyDBA does not fall back to managing databases in the web interface. Mount the file at that path (check the volume, ConfigMap or secret mount), or unset MYDBA_SERVERS_FILE to manage databases in the web interface.
+the servers file <path> was not applied because it has problems: <problems>. Fix each problem in the file (mydba-admin servers check <path> lists them) and redeploy; nothing from this file was applied.
+could not apply the servers file <path> (the sync exited <code>; its servers_file_sync_failed line in this log says why). Fix what the servers_file_sync_failed line in the container log names, then restart the container; if it repeats, run mydba-selfcheck and report the output to support@mydba.dev.
+applying the servers file <path> did not finish within <seconds> seconds. Check that the stats database is answering (a lock held by another session, or a database too slow to answer), then restart the container.
+could not tell whether this installation has applied a servers file before (public.self_hosted_servers_file_state); the SQL error is above.
+could not store servers_file_path in self_hosted_config; the SQL error is above.
+could not clear servers_file_path in self_hosted_config; the SQL error is above. Until it is cleared the web interface refuses database changes.
+could not give role mydba_servers_file (the servers-file sync's login, migration 960) its login for this start, so <path> cannot be applied (the SQL error is above). Check that '<role>' may alter role mydba_servers_file (it created it), then restart the container.
+could not write <file>, so <path> cannot be applied. Check that <directory> is writable inside the container (it is in an unmodified image).
+```
+
 ## Two containers on one stats database
 
 Run one MyDBA container per stats database. Two containers on one stats database are
@@ -275,6 +298,45 @@ The new password must be at least 12 characters.
 Could not reach the stats database. Check that the MyDBA container is running normally (docker logs).
 The password was not changed: the stats database refused the change (<code>). Check that the container finished starting (docker logs).
 Usage: mydba-admin reset-password <email>
+```
+
+## Checking a servers file
+
+Before you deploy a servers file, check it from inside the running container. It reads
+`MYDBA_SERVERS_FILE` when you give no file, validates it, and dry-runs it against the
+installation: it prints what would be added, changed, removed or held for the licence,
+and changes nothing. `--offline` only validates the file, without the stats database;
+`--json` prints one JSON object on standard output, also when the check fails
+(`"valid": false` with `problems` or `error`).
+
+```bash manual
+docker compose exec mydba mydba-admin servers check /etc/mydba/servers.yaml
+```
+
+To validate a file before anything is deployed, without a running container, run the
+offline check with the image itself. Mount the file, and pass the environment variables
+its `${VARIABLE}` references name (here from your `.env` file), or the check reports them
+as missing:
+
+```bash manual
+docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.4.0 \
+    mydba-admin servers check --offline /etc/mydba/servers.yaml
+```
+
+That form, with an optional `--json` at the end, is the only one the image runs this way;
+the full check needs the running container.
+
+It exits 0 when the file is valid, 2 when it has problems (each printed with its fix),
+1 when it could not check, 3 when the stats database cannot be reached, and 64 when the
+command itself is wrong (it then prints the usage line below). Besides the file's own
+problems it can print:
+
+```text
+No servers file to check: name one (mydba-admin servers check FILE) or set MYDBA_SERVERS_FILE.
+Could not read the installation's encryption key from the stats database, so the dry run cannot run. Check that the container finished starting (docker logs), or use --offline to validate the file only.
+Could not create a temporary directory for the dry run's connection file.
+Could not write the temporary connection file for the dry run.
+mydba-admin servers check [--offline] [--json] [FILE]
 ```
 
 ## No data for a server

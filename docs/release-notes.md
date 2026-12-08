@@ -5,6 +5,54 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
+## 1.4.0
+
+Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
+`linux/arm64`. It follows 1.4.0-rc.2 and 1.3.0.
+
+### Before you upgrade
+
+- **From 1.3.0 there is nothing to do** beyond the usual backup of the stats database
+  ([Backup and restore](backup-and-restore.md)). Five database migrations apply when the
+  new image starts and take seconds. Licences, settings and data carry over unchanged.
+- **Alert rule changes are now recorded.** Every change to an alert rule, from the
+  dashboard or from an AI assistant, is kept with its before and after values for 365 days.
+- **No existing AI assistant token can change alert rules** until an administrator turns
+  that on for one of their own tokens (**Settings → AI assistant access (MCP)**). Reading alerts
+  needs nothing new.
+- **The servers file is off unless you set `MYDBA_SERVERS_FILE`.** Without it, servers are
+  managed in the web interface exactly as before.
+- **Helm chart 0.3.0** adds `serversFile.content` and `serversFile.existingSecretMounts`.
+  Without them the chart renders exactly as 0.2.0 did.
+
+### Changes since 1.3.0
+
+- **Manage the servers MyDBA monitors from a file in your own Git repository.** Set
+  `MYDBA_SERVERS_FILE` to a mounted YAML file; MyDBA applies it at start and every minute,
+  adds, updates and archives servers and databases to match, and refuses changes made in
+  the web interface or the API, saying which file to edit. Each database can have its own
+  login. Passwords come from environment variables or mounted secret files, never from the
+  file. Check a file first with `mydba-admin servers check`; `mydba-selfcheck` has a new
+  `servers_file` check. Servers beyond your licence, or with no licence, are registered
+  and shown as `Waiting for licence` or `Over licence limit`, and start collecting as soon
+  as the licence allows ([Manage servers from a file](servers-file.md)).
+- **Talk through your alerts with your AI assistant:** what fired, how noisy each rule has
+  been, which never fire, what a rule's metric looked like, and what a different repeat
+  interval would have changed. On a token an administrator allows, the assistant can also
+  change alert rules: it previews every change and applies it only when you agree; it can
+  switch a rule off but not delete it, and cannot change where alerts are sent
+  ([Connect your AI assistant](ai-assistant.md#discuss-and-tune-alerts)).
+
+## 1.4.0 release candidates
+
+A release candidate is a pre-release of 1.4.0 for testing, signed by the same workflow;
+`latest` never points at one. Everything in them is in 1.4.0 above.
+
+| Image | First included |
+|---|---|
+| 1.4.0-rc.1 | **New:** talk through your alerts with your AI assistant: what fired, how noisy each rule has been, which never fire, what a rule's metric looked like, and what a different repeat interval would have changed. An administrator can allow one of their own tokens to change alert rules: the assistant previews every change and applies it only when you agree; it can switch a rule off but not delete it, and cannot change where alerts are sent. Every change to an alert rule, from the dashboard or an assistant, is now recorded ([Connect your AI assistant](ai-assistant.md#discuss-and-tune-alerts)). Published 2026-12-07. |
+| 1.4.0-rc.2 | **New:** keep the servers MyDBA monitors in a file in your own Git repository and let MyDBA follow it. Set `MYDBA_SERVERS_FILE` to a mounted YAML file; MyDBA applies it at start and every minute, adds, updates and archives servers and databases to match, and refuses changes made in the web interface or the API, saying which file to edit. Each database can have its own login. Passwords come from environment variables or mounted secret files, never from the file. Check a file first with `mydba-admin servers check`; `mydba-selfcheck` has a new `servers_file` check. Servers beyond your licence, or with no licence, are registered and shown as `Waiting for licence` or `Over licence limit`, and start collecting as soon as the licence allows. The Helm chart gains `serversFile.content` and `serversFile.existingSecretMounts`. See [Manage servers from a file](servers-file.md). Without the setting nothing changes. Published 2026-12-08. |
+
 ## 1.3.0
 
 Published 2026-12-05: the first image signed by MyDBA's release workflow, for
@@ -12,7 +60,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.3.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.4.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -49,7 +97,7 @@ cosign verify ghcr.io/philmcc/mydba:1.3.0@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.3.0`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.4.0`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -100,7 +148,7 @@ cosign verify ghcr.io/philmcc/mydba:1.3.0@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.3.0 \
+  cosign verify ghcr.io/philmcc/mydba:1.4.0 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed

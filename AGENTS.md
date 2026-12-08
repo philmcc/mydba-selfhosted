@@ -79,7 +79,7 @@ database or on that server. "Other data" is any table, view, sequence, function,
 procedure or type in any schema that is not PostgreSQL's own and does not belong to an
 extension. The roles are the ones MyDBA creates, grants to and sets passwords on
 (`authenticator`, `authenticated`, `web_anon`, `collector_role`, `collector_writer`,
-`webhook_service`, `mcp_service`, `ai_service`, `executor_api`, `mydba_statsdb_monitor`): on a server
+`webhook_service`, `mcp_service`, `ai_service`, `executor_api`, `mydba_servers_file`, `mydba_statsdb_monitor`): on a server
 that already has any of them (another MyDBA, PostgREST, Supabase or other software),
 MyDBA's first start would take them over and break what uses them. Both checks pass
 for a database that is already MyDBA's.
@@ -105,7 +105,7 @@ psql -XAtc "SELECT current_setting('server_version_num')::int / 10000"
 psql -XAtc "SELECT to_regclass('public.self_hosted_config') IS NOT NULL"
 psql -XAtc "SELECT (SELECT count(*) FROM pg_class c WHERE c.relkind IN ('r','p','v','m','f','S','c') AND c.relnamespace = n.oid AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')) + (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = n.oid AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')) + (SELECT count(*) FROM pg_type t WHERE t.typnamespace = n.oid AND t.typrelid = 0 AND NOT EXISTS (SELECT 1 FROM pg_type e WHERE e.typarray = t.oid) AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')) AS objects, n.nspname FROM pg_namespace n WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp\_%' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_namespace'::regclass AND d.objid = n.oid AND d.deptype = 'e')"
 psql -XAtc "SELECT rolcreaterole OR rolsuper FROM pg_roles WHERE rolname = current_user"
-psql -XAtc "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('ai_service','authenticated','authenticator','collector_role','collector_writer','executor_api','mcp_service','mydba_statsdb_monitor','web_anon','webhook_service')"
+psql -XAtc "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('ai_service','authenticated','authenticator','collector_role','collector_writer','executor_api','mcp_service','mydba_servers_file','mydba_statsdb_monitor','web_anon','webhook_service')"
 unset PGPASSWORD
 ```
 
@@ -209,11 +209,11 @@ Verify: `Healthy`. If it reports the container unhealthy or exited, read
 - If the log has a line containing `FATAL:` (it reads `[entrypoint] FATAL:` after a
   timestamp, so it never starts the line), the last such line says what to change:
   stop and report it.
-- If there is no line containing `FATAL:` and the last lines belong to `=== 5/10 applying
+- If there is no line containing `FATAL:` and the last lines belong to `=== 5/11 applying
   migrations ===` (each migration is named as it is applied), the first start is only
   slow: the container is healthy only after migrations finish, and a large or slow
   stats database can take longer than the healthcheck's first few minutes. This is not
-  a failure. Wait until the log moves past that step (`=== 6/10 generating keys ===`
+  a failure. Wait until the log moves past that step (`=== 6/11 generating keys ===`
   and later), and at least five minutes after the last new log line before you call
   it stuck. Then run `docker compose up -d --wait` again: repeating it is safe, it
   starts nothing twice.
@@ -538,6 +538,7 @@ Image version:      <mydba-selfcheck | jq -r .image_version>
 
 Next step: Sign in, add your first server: docs/first-steps.md
 Then install a licence: nothing is collected until one is pasted in Settings → License.
+To keep servers in a file in Git instead of adding them by hand: docs/servers-file.md
 A free licence for one server: https://mydba.dev/self-hosted/licence (docs/licensing.md)
 After signing in, remove the administrator password from where it is stored
 (docs/install-docker-compose.md step 4, docs/install-kubernetes.md step 6, or
@@ -556,6 +557,15 @@ Recover a password (asks for the new one twice, without showing it):
 
 Keep only the lines for the method you used, and say whether the administrator's email
 address is the human's own or `admin@example.com`.
+
+### Adding servers to monitor
+
+Do not add servers through the web interface or the API when the human keeps them in a
+servers file (`MYDBA_SERVERS_FILE` is set): both refuse. Follow the steps under
+"For your AI assistant" in docs/servers-file.md: append an entry to the file, reference
+the password as `${NAME}` or a `password_file` (never write it), run
+`mydba-admin servers check --json`, redeploy, then read the `servers_file` check of
+`mydba-selfcheck`. Nothing is collected until a licence is installed.
 
 ## If something fails
 

@@ -129,6 +129,17 @@ spec:
               mountPath: /etc/mydba/tls/server
               readOnly: true
             {{- end }}
+            {{- if .Values.serversFile.content }}
+            - name: servers-file
+              mountPath: /etc/mydba/servers.yaml
+              subPath: servers.yaml
+              readOnly: true
+            {{- end }}
+            {{- range $mountIndex, $secretMount := .Values.serversFile.existingSecretMounts }}
+            - name: servers-file-secret-{{ $mountIndex }}
+              mountPath: {{ $secretMount.mountPath | quote }}
+              readOnly: true
+            {{- end }}
       volumes:
         - name: collector-state
           {{- if .Values.persistence.enabled }}
@@ -154,4 +165,15 @@ spec:
           secret:
             secretName: {{ .Values.tls.existingSecret | quote }}
             defaultMode: 0400
+        {{- end }}
+        {{- if .Values.serversFile.content }}
+        - name: servers-file
+          configMap:
+            name: {{ include "mydba.fullname" . }}-servers-file
+        {{- end }}
+        {{- range $mountIndex, $secretMount := .Values.serversFile.existingSecretMounts }}
+        - name: servers-file-secret-{{ $mountIndex }}
+          secret:
+            secretName: {{ $secretMount.secretName | quote }}
+            defaultMode: 0444
         {{- end }}
