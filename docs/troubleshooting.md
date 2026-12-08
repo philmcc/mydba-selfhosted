@@ -319,7 +319,7 @@ its `${VARIABLE}` references name (here from your `.env` file), or the check rep
 as missing:
 
 ```bash manual
-docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.4.0 \
+docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.5.0 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 

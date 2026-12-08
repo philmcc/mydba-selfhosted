@@ -5,6 +5,45 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
+## 1.5.0
+
+Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
+`linux/arm64`, digest `sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4`. It follows 1.4.0.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
+
+### Before you upgrade
+
+- **Nothing to do** beyond the usual backup of the stats database. One database migration
+  applies when the new image starts. A servers file without `aws` blocks is applied exactly
+  as before, and servers whose cloud provider and log settings you set in the web interface
+  keep them.
+- **Helm chart 0.3.1** changes only an example comment (the monitoring user's name).
+
+### Changes since 1.4.0
+
+- **Set Amazon RDS and Aurora log collection in the servers file.** A server entry takes an
+  optional `aws` block: the cloud provider, region, instance and cluster identifiers (read
+  from the RDS host name when you leave them out) and whether to collect the PostgreSQL log,
+  read with the AWS credentials the container already has. While the block is there, those
+  settings are shown read-only in **Monitoring settings**; remove it to edit them in the web
+  interface again ([Amazon RDS and Aurora](servers-file.md#amazon-rds-and-aurora)).
+- **`servers check` warns about endpoint addresses.** A host that is an Aurora cluster,
+  reader or custom endpoint or an RDS Proxy moves between instances, so it is reported with
+  the fix (one entry per instance address, writer first). The file can still be applied.
+- **Docs:** the guide says to give instance addresses, and that each RDS or Aurora instance
+  is one server on the licence. The monitoring user is `mydba_collector` in every example,
+  and the SQL that creates it no longer mentions `connections.yaml`.
+- **Docs:** [First steps](first-steps.md) explains how to name your clusters and servers,
+  and [Licensing](licensing.md) points to the **Need more servers?** quote request on the
+  licence page.
+
 ## 1.4.0
 
 Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
@@ -12,7 +51,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.4.0@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -68,7 +107,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.4.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.5.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -105,7 +144,7 @@ cosign verify ghcr.io/philmcc/mydba:1.4.0@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.4.0`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.0`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -156,7 +195,7 @@ cosign verify ghcr.io/philmcc/mydba:1.4.0@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.4.0 \
+  cosign verify ghcr.io/philmcc/mydba:1.5.0 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed

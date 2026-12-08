@@ -46,7 +46,7 @@ sidebar and then **Add Connection**.
    GRANT pg_monitor TO mydba_collector;
 
    -- Allow the user to connect to each database you want to monitor.
-   -- Repeat the GRANT CONNECT for every database listed in connections.yaml.
+   -- Repeat the GRANT CONNECT for every database you will monitor.
    GRANT CONNECT ON DATABASE postgres TO mydba_collector;
    -- GRANT CONNECT ON DATABASE app_db  TO mydba_collector;
 
@@ -72,8 +72,8 @@ sidebar and then **Add Connection**.
                THEN 'PASS' ELSE 'FAIL - CREATE EXTENSION pg_stat_statements in each monitored database' END;
    ```
 
-   This is the dialog's text exactly. There is no `connections.yaml` with this
-   installation: grant `CONNECT` on each database you add in the dialog.
+   This is the dialog's text exactly. Grant `CONNECT` on each database you add in the
+   dialog, or list in the servers file if you use one ([servers-file.md](servers-file.md)).
 2. In the dialog, fill in **Connection Name**, **Host**, **Port**, **Database**,
    **Username**, **Password** and **SSL Mode**, or paste a connection string under
    **Quick Connect**. **Instance Display Name (optional)** names the PostgreSQL server

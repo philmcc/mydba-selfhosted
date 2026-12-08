@@ -53,7 +53,7 @@
       "properties": {
         "slug": { "type": "string", "pattern": "^[a-z0-9-]{3,64}$", "description": "The entry's permanent name: 3 to 64 lowercase letters, digits and dashes. Keep it when you change anything else." },
         "name": { "type": "string", "description": "Display name. Defaults to the slug." },
-        "host": { "type": "string", "minLength": 1, "description": "DNS name or IP address, as the container sees it. Each host and port can appear once." },
+        "host": { "type": "string", "minLength": 1, "description": "DNS name or IP address, as the container sees it. Each host and port can appear once. Use each instance's own address, never an Aurora cluster, reader or custom endpoint, an RDS Proxy or a VIP: those point at a different instance after a failover (servers check warns)." },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 5432 },
         "ssl_mode": { "enum": ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"], "default": "require" },
         "database": { "type": "string", "minLength": 1, "default": "postgres", "description": "The database the server's own entry connects to." },
@@ -75,12 +75,26 @@
         "password_file": { "type": "string", "minLength": 1 },
         "write_username": { "type": "string", "minLength": 1 },
         "write_password": { "$ref": "#/$defs/environmentReference" },
-        "write_password_file": { "type": "string", "minLength": 1 }
+        "write_password_file": { "type": "string", "minLength": 1 },
+        "aws": { "$ref": "#/$defs/aws" }
       },
       "anyOf": [
         { "required": ["password"] },
         { "required": ["password_file"] }
       ]
+    },
+    "aws": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Amazon RDS or Aurora: MyDBA sets the server's cloud provider and reads its PostgreSQL logs with the container's own IAM role. `aws: {}` is enough for an instance address (<instance>.<id>.<region>.rds.amazonaws.com). While the block is present the file owns these settings; remove it to set them in Monitoring settings.",
+      "properties": {
+        "provider": { "enum": ["rds", "aurora"], "description": "Default: aurora when there is a cluster_identifier (given, or from a cluster endpoint host), else rds. Set aurora for an Aurora instance address." },
+        "region": { "type": "string", "minLength": 1, "description": "AWS region, e.g. us-east-1. Default: from the RDS hostname; required for any other host. May be a ${VARIABLE}." },
+        "instance_identifier": { "type": "string", "minLength": 1, "description": "The DB instance whose logs are read: the identifier, never a hostname. Default: the first part of an instance address. Required for a host that is not an RDS hostname." },
+        "cluster_identifier": { "type": "string", "minLength": 1, "description": "Aurora only: the DB cluster identifier. Default: the first part of an Aurora cluster endpoint host." },
+        "log_collection": { "type": "boolean", "default": true, "description": "Collect the server's PostgreSQL logs from RDS." },
+        "credentials": { "const": "iam_role", "default": "iam_role", "description": "The only option. The container's IAM role needs rds:DescribeDBLogFiles, rds:DownloadDBLogFilePortion and rds:DescribeDBClusters. Access keys never go in the servers file." }
+      }
     }
   }
 }

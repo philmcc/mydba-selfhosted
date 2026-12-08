@@ -81,7 +81,7 @@ serversFile:
     servers:
       - slug: orders-prod
         host: orders.db.internal
-        username: mydba_monitor
+        username: mydba_collector
         password: ${ORDERS_MONITOR_PASSWORD}
         databases: all
 extraEnv:
@@ -124,14 +124,15 @@ and port). The order matters for licences ([Licences](#licences-and-waiting-for-
 |---|---|---|
 | `slug` | yes | The entry's permanent name: 3 to 64 lowercase letters, digits and dashes (`orders-prod`). MyDBA tells entries apart by slug. Change the host, port, name or login later and the history is kept; a new slug is a new server. |
 | `name` | no | The name of the database connection shown in the interface. Defaults to the slug. It does not name the server (PostgreSQL instance) or its cluster: an administrator names those in the interface ([Name your clusters and servers](first-steps.md#name-your-clusters-and-servers)). |
-| `host` | yes | DNS name or IP address, as the container sees it. Each host and port may appear once in the file. |
+| `host` | yes | DNS name or IP address, as the container sees it. Each host and port may appear once in the file. Give the address of one PostgreSQL instance, not an Aurora cluster, reader or custom endpoint or an RDS Proxy ([Amazon RDS and Aurora](#amazon-rds-and-aurora)). |
 | `port` | no | Default `5432`. |
 | `ssl_mode` | no | `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`. Default `require`. |
-| `username` | yes | The monitoring login for the server. |
+| `username` | yes | The monitoring login for the server. [Add your first server](first-steps.md#add-your-first-server) has the SQL that creates it. |
 | `password` | one of the two | `${ENV_VAR}`, exactly that form, with the name in upper-case letters, digits and underscores (`${orders_pw}` is refused). A literal value is refused. |
 | `password_file` | one of the two | Path, inside the container, of a file holding the password. A trailing newline is ignored. |
 | `database` | no | The database the server's own entry connects to. Default `postgres`. A server's own database is never rewritten once it exists: if you change `database` later, or take over a server whose stored database differs, MyDBA keeps the stored one with its history and monitors the file's database as one more database of the server (`check` says "keeps its stored database"). |
 | `databases` | no | Which databases to monitor: the word `all`, or a list ([Databases](#databases)). Left out, only `database` is monitored. |
+| `aws` | no | Amazon RDS or Aurora settings: the cloud provider and log collection ([Amazon RDS and Aurora](#amazon-rds-and-aurora)). |
 | `exclude` | no | With `databases: all` only: database names to leave out. Do not also give an excluded database an entry under `logins`: the check passes but the apply refuses it. |
 | `logins` | no | With `databases: all` only: a different login for named databases ([Databases](#databases)). |
 | `write_username`, `write_password` or `write_password_file` | no | A second login with write permission, used only by the built-in SQL runner for changes you approve ([Security](security.md)). Same password rules. |
@@ -171,7 +172,7 @@ Databases on one server often need different logins. Give a database its own
 servers:
   - slug: shared-pg
     host: shared.db.internal
-    username: mydba_monitor
+    username: mydba_collector
     password: ${SHARED_PG_MONITOR_PASSWORD}
     databases:
       - name: app                     # uses the server's login
@@ -181,7 +182,7 @@ servers:
 
   - slug: orders-prod
     host: orders.db.internal
-    username: mydba_monitor
+    username: mydba_collector
     password_file: /run/secrets/orders-monitor
     databases: all                    # every database, with the server's login...
     exclude:
@@ -195,6 +196,90 @@ servers:
 A database whose login cannot connect shows its usual connection error, as a database
 added in the web interface would. A database you gave its own login keeps it; one you
 did not uses the server's.
+
+### Amazon RDS and Aurora
+
+**One entry per instance.** Give each entry the address of one PostgreSQL instance: on
+Amazon RDS the instance endpoint (`billing.abc123.eu-west-2.rds.amazonaws.com`), on Aurora
+each instance's own endpoint, the writer and every reader you want to watch. Do not use the
+cluster endpoint (`cluster-`), the reader endpoint (`cluster-ro-`), a custom endpoint
+(`cluster-custom-`) or an RDS Proxy: each of them sends you to a different instance over
+time, so one entry would mix the history of several instances. `servers check` warns about
+such an address, and the file can still be applied.
+
+- List the writer first, then the readers. Servers are admitted to the licence in file
+  order ([Licences](#licences-and-waiting-for-licence)).
+- **Each instance is one server on the licence.** An Aurora cluster with a writer and two
+  readers is three servers.
+- The readers can use the writer's login: the monitoring user is replicated to them.
+  Give each reader the same `username` and password.
+
+**The `aws` block.** An entry may carry an `aws` block. It sets the server's cloud provider
+and turns on log collection from Amazon RDS (slow queries, errors and lock waits from the
+PostgreSQL log). The keys are all optional, so `aws: {}` is enough for an RDS instance:
+
+| Key | What it is |
+|---|---|
+| `provider` | `rds` or `aurora`. Default `aurora` when there is a cluster identifier, otherwise `rds`. |
+| `region` | The AWS region, such as `eu-west-2`. Default: read from an RDS host name. Required when the host is not an RDS name. |
+| `instance_identifier` | The DB instance identifier, the first part of an instance endpoint. Default: read from the host. |
+| `cluster_identifier` | Aurora only: the DB cluster identifier. Default: read from a cluster host name, otherwise none. |
+| `log_collection` | `true` or `false`. Default `true`. |
+| `credentials` | `iam_role`, the only value and the default. Logs are read with the AWS credentials the MyDBA container already has (task role, instance profile or IRSA). No access key is ever stored. |
+
+```yaml
+servers:
+  - slug: billing-rds
+    host: billing.abc123.eu-west-2.rds.amazonaws.com
+    username: mydba_collector
+    password: ${BILLING_RDS_MONITOR_PASSWORD}
+    aws: {}                               # RDS, eu-west-2, instance billing, logs on
+
+  - slug: ledger-aurora-writer
+    host: ledger-1.abc123.eu-west-2.rds.amazonaws.com
+    username: mydba_collector
+    password: ${LEDGER_MONITOR_PASSWORD}
+    aws:
+      provider: aurora
+      cluster_identifier: ledger-cluster
+
+  - slug: ledger-aurora-reader
+    host: ledger-2.abc123.eu-west-2.rds.amazonaws.com
+    username: mydba_collector
+    password: ${LEDGER_MONITOR_PASSWORD}
+    aws:
+      provider: aurora
+      cluster_identifier: ledger-cluster
+      log_collection: false
+```
+
+Each entry reads the PostgreSQL log of its own instance, so a reader's slow queries are
+collected from the reader. Turn `log_collection` off on an instance whose logs you do not
+want. (An entry whose host is a cluster endpoint, which `check` warns about, reads the logs
+of whichever instance is the writer at the time.)
+
+The container's AWS credentials need `rds:DescribeDBLogFiles` and
+`rds:DownloadDBLogFilePortion` on the instances, and `rds:DescribeDBClusters` for Aurora.
+The PostgreSQL parameter group decides what reaches the log: set `log_min_duration_statement`
+for slow queries.
+
+**The file owns these settings while the block is there.** A server with an `aws` block
+shows its cloud provider and log collection read-only in **Monitoring settings**, under
+`These AWS settings come from your config file`. Edit the file and redeploy to change them.
+The log thresholds (minimum duration and sample rate) stay editable in the interface.
+Remove the block and the settings stay as they were and become editable in the interface
+again.
+
+`servers check` refuses a block it cannot use, with the fix: an unknown key, a region or
+identifier that is not valid, a host name given as `instance_identifier`, a cluster, reader,
+custom or proxy endpoint with no `instance_identifier`, a host that is not an RDS name with
+no `region`, `provider: rds` with a `cluster_identifier`, or credentials other than
+`iam_role`. For each server with a block it prints what it resolved:
+
+```text
+  billing-rds  billing.abc123.eu-west-2.rds.amazonaws.com:5432
+      aws: aws_rds, eu-west-2, instance billing, log collection on (IAM role)
+```
 
 ### An editor schema
 
@@ -251,7 +336,8 @@ on the licence ([Licensing](licensing.md)).
 - **A server that is already collecting keeps its place.** Reordering or inserting
   entries never stops a server that is collecting.
 - **Databases do not count, servers do.** Every database on an admitted server is
-  collected.
+  collected. Each Amazon RDS or Aurora instance is one server, so an Aurora cluster counts
+  once for each instance you list ([Amazon RDS and Aurora](#amazon-rds-and-aurora)).
 - **The file is in charge.** There is no pause in file mode. A server in the file whose
   collection was switched off some other way (for example one paused in the web
   interface before you adopted the file) is switched back on by the next pass, within
@@ -284,7 +370,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.4.0 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.0 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -365,7 +451,9 @@ Open **Monitoring Targets**. In file mode:
   place of the usual collection status.
 - A **Monitoring settings** button on each card opens what stays in the interface for
   that server: its cloud provider and, for Amazon RDS or Aurora, the CloudWatch and log
-  settings, and **Test Connection**, which tests the login stored from the file. Host,
+  settings, and **Test Connection**, which tests the login stored from the file. A server
+  with an `aws` block shows its cloud provider and log collection read-only instead
+  ([Amazon RDS and Aurora](#amazon-rds-and-aurora)). Host,
   port, username and password are not there. Alert rules and thresholds are on the
   **Alerts** pages.
 - The `Monitor this database` switches on the **Databases (what's monitored)** tab are
@@ -486,7 +574,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.4.0 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.0 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 

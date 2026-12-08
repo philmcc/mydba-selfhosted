@@ -19,7 +19,7 @@ servers:
     host: orders.db.internal
     port: 5432
     ssl_mode: require                 # disable, allow, prefer, require, verify-ca, verify-full
-    username: mydba_monitor
+    username: mydba_collector
     password_file: /run/secrets/orders-prod-monitor
     databases: all                    # every database on the server, now and later
     exclude:                          # databases to leave out of "all"
@@ -33,7 +33,7 @@ servers:
   - slug: shared-pg
     name: Shared PostgreSQL
     host: shared.db.internal
-    username: mydba_monitor
+    username: mydba_collector
     password: ${SHARED_PG_MONITOR_PASSWORD}
     databases:
       - name: app                     # uses the server's login above
@@ -46,10 +46,46 @@ servers:
   - slug: analytics
     host: analytics.db.internal
     port: 5433
-    username: mydba_monitor
+    username: mydba_collector
     password: ${ANALYTICS_MONITOR_PASSWORD}
     write_username: mydba_runner
     write_password: ${ANALYTICS_RUNNER_PASSWORD}
     # No `databases:` line: only the server's own database is monitored
     # (`postgres`, or the one you name with `database:`).
     database: analytics
+
+  # Amazon RDS and Aurora. Use each INSTANCE's own address, one entry per instance:
+  # never a cluster (writer) endpoint, a reader endpoint, an RDS Proxy or a VIP, which
+  # point at a different instance after a failover and would mix two machines' history
+  # in one server (`servers check` warns). Writers first: the licence admits servers in
+  # file order, and every instance is one server on the licence.
+  #
+  # `aws:` sets the cloud provider and reads the PostgreSQL logs from RDS with the
+  # container's own IAM role (it needs rds:DescribeDBLogFiles,
+  # rds:DownloadDBLogFilePortion and rds:DescribeDBClusters). On an instance address
+  # `aws: {}` is enough: region and instance come from the host. Access keys never go
+  # in this file. While the block is there these settings are the file's; remove it to
+  # set them in Monitoring settings instead.
+  - slug: billing-rds
+    host: billing-db.abc123xyz.us-east-1.rds.amazonaws.com
+    username: mydba_collector
+    password: ${BILLING_RDS_MONITOR_PASSWORD}
+    aws: {}
+
+  # Aurora: an instance address looks like plain RDS, so say it is Aurora (or give the
+  # cluster_identifier, which implies it). Readers reuse the cluster's login.
+  - slug: ledger-aurora-writer
+    host: ledger-instance-1.abc123xyz.eu-west-2.rds.amazonaws.com
+    username: mydba_collector
+    password: ${LEDGER_AURORA_MONITOR_PASSWORD}
+    aws:
+      provider: aurora
+      cluster_identifier: ledger-cluster
+  - slug: ledger-aurora-reader
+    host: ledger-instance-2.abc123xyz.eu-west-2.rds.amazonaws.com
+    username: mydba_collector
+    password: ${LEDGER_AURORA_MONITOR_PASSWORD}
+    aws:
+      provider: aurora
+      cluster_identifier: ledger-cluster
+      log_collection: false           # its logs are not needed

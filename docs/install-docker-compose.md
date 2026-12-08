@@ -176,7 +176,7 @@ install with the steps above instead.
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.4.0' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.5.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
