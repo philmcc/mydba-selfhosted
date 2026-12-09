@@ -2,7 +2,7 @@ apiVersion: v2
 name: mydba
 description: MyDBA, PostgreSQL monitoring, against a PostgreSQL stats database you provide. One container per stats database.
 type: application
-version: 0.3.2
+version: 0.3.3
 # The MyDBA version this chart was released with. The image that runs is always
 # the one named in image.reference.
-appVersion: "1.5.1"
+appVersion: "1.5.2"

@@ -91,7 +91,7 @@
         "provider": { "enum": ["rds", "aurora"], "description": "Default: aurora when there is a cluster_identifier (given, or from a cluster endpoint host), else rds. Set aurora for an Aurora instance address." },
         "region": { "type": "string", "minLength": 1, "description": "AWS region, e.g. us-east-1. Default: from the RDS hostname; required for any other host. May be a ${VARIABLE}." },
         "instance_identifier": { "type": "string", "minLength": 1, "description": "The DB instance whose logs are read: the identifier, never a hostname. Default: the first part of an instance address. Required for a host that is not an RDS hostname." },
-        "cluster_identifier": { "type": "string", "minLength": 1, "description": "Aurora only: the DB cluster identifier. Default: the first part of an Aurora cluster endpoint host." },
+        "cluster_identifier": { "type": "string", "minLength": 1, "description": "Aurora only: the DB cluster identifier. Default: the first part of an Aurora cluster endpoint host. Entries with the same cluster_identifier are one cluster on the Topology page, named after it; roles still come from each server." },
         "log_collection": { "type": "boolean", "default": true, "description": "Collect the server's PostgreSQL logs from RDS." },
         "credentials": { "const": "iam_role", "default": "iam_role", "description": "The only option. The container's IAM role needs rds:DescribeDBLogFiles, rds:DownloadDBLogFilePortion and rds:DescribeDBClusters. Access keys never go in the servers file." }
       }

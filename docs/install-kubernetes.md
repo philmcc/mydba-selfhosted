@@ -199,7 +199,7 @@ kubectl -n "$MYDBA_NAMESPACE" rollout restart deployment/mydba
    chmod 600 my-values.yaml
    cat > my-values.yaml <<'VALUES'
    image:
-     reference: ghcr.io/philmcc/mydba:1.5.1
+     reference: ghcr.io/philmcc/mydba:1.5.2
    statsDatabase:
      host: change-me-stats-database-host
      port: 5432

@@ -5,10 +5,50 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
+## 1.5.2
+
+Published 2026-12-09, signed by MyDBA's release workflow, for `linux/amd64` and
+`linux/arm64`. It follows 1.5.1.
+
+### Before you upgrade
+
+- **Nothing to do** beyond the usual backup of the stats database. One database
+  migration applies when the new image starts. Aurora clusters on the **Topology** page
+  are regrouped on the next discovery pass (every five minutes).
+- **Helm chart 0.3.3** changes only its version and `appVersion`.
+
+### Changes since 1.5.1
+
+- **Aurora clusters are grouped again.** An Aurora writer and its readers appear as one
+  cluster again. A reader you already monitor is no longer
+  shown a second time as a `Not monitored` server, and the writer is shown as the
+  primary instead of a standalone server.
+- **Declare a cluster in the servers file.** Servers that give the same
+  `aws.cluster_identifier` form one cluster when discovery cannot group them on its own,
+  and `mydba-admin servers check` lists the clusters the file declares ([Replicas and
+  clusters](servers-file.md#replicas-and-clusters)).
+- **Replication details with a logical replication client.** On a server that also
+  feeds a logical replication client, such as AWS DMS, replication details failed to
+  collect; they are collected again, and the client is not counted as a replica.
+- **One name per cluster.** A replica no longer renames the cluster it belongs to.
+- **Clearer Aurora warnings.** When the monitoring user cannot run the Aurora status
+  functions, the collector log says so with the fix, instead of grouping nothing
+  silently.
+- **Collector keys.** A collector key that keeps failing is refused at once instead of
+  after a two-second wait.
+
 ## 1.5.1
 
 Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
-`linux/arm64`. It follows 1.5.0.
+`linux/arm64`, digest `sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be`. It follows 1.5.0.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
 
 ### Before you upgrade
 
@@ -41,7 +81,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
+cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -80,7 +120,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -136,7 +176,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -173,7 +213,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.1`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.2`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -224,7 +264,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.1@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.5.1 \
+  cosign verify ghcr.io/philmcc/mydba:1.5.2 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed

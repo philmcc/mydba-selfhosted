@@ -52,7 +52,7 @@ Metadata:
 Parameters:
   Image:
     Type: String
-    Default: 'ghcr.io/philmcc/mydba:1.5.1'
+    Default: 'ghcr.io/philmcc/mydba:1.5.2'
     Description: The MyDBA image with its version. Change it to upgrade (docs/upgrading.md).
     MinLength: 1
 

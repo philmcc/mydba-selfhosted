@@ -223,7 +223,7 @@ PostgreSQL log). The keys are all optional, so `aws: {}` is enough for an RDS in
 | `provider` | `rds` or `aurora`. Default `aurora` when there is a cluster identifier, otherwise `rds`. |
 | `region` | The AWS region, such as `eu-west-2`. Default: read from an RDS host name. Required when the host is not an RDS name. |
 | `instance_identifier` | The DB instance identifier, the first part of an instance endpoint. Default: read from the host. |
-| `cluster_identifier` | Aurora only: the DB cluster identifier. Default: read from a cluster host name, otherwise none. |
+| `cluster_identifier` | Aurora only: the DB cluster identifier. Default: read from a cluster host name, otherwise none. Entries with the same `cluster_identifier` are one cluster on the **Topology** page ([Replicas and clusters](#replicas-and-clusters)). |
 | `log_collection` | `true` or `false`. Default `true`. |
 | `credentials` | `iam_role`, the only value and the default. Logs are read with the AWS credentials the MyDBA container already has (task role, instance profile or IRSA). No access key is ever stored. |
 
@@ -299,7 +299,26 @@ the primary and replicas of one cluster.
 - **Logical replication subscribers, AWS DMS tasks, `pg_basebackup` and WAL archivers
   (`pg_receivewal`, Barman).** These are not replicas and are never shown as servers.
 - **Aurora.** A writer and its readers are grouped from `aurora_replica_status()`, the
-  same way, when each is in the file with its own instance address.
+  same way, when each is in the file with its own instance address. The writer is shown
+  as the primary and the readers as its replicas.
+- **Aurora entries with the same `cluster_identifier`** (in their `aws` block) are one
+  cluster, named after the identifier, even when discovery cannot see them together
+  (for example, the monitoring login cannot call the `aurora_*` functions). The file says
+  which servers belong together; each server still says whether it is the writer or a
+  reader. The cluster is formed on the collector's next discovery pass after the file is
+  applied. If `aurora_replica_status()` lists a server whose entry names a different
+  `cluster_identifier`, the file wins: the server stays in the cluster its entry names,
+  and the collector logs `aurora_cluster_declaration_disagrees` with the fix. Remove
+  `cluster_identifier` and discovery alone decides again. `servers check` prints the
+  clusters the file declares:
+
+  ```text
+  Declared clusters: 1 (servers sharing aws.cluster_identifier are grouped; roles come from each server).
+    cluster ledger-cluster: ledger-aurora-writer, ledger-aurora-reader
+  ```
+
+  If a server declares a cluster but does not answer as Aurora, the collector logs
+  `declared_aurora_cluster_not_detected`: the declaration still groups it.
 - **Two primaries never share a cluster.** A server cluster keeps its name and its
   members from one sync to the next: an unchanged estate adds no new rows.
 
@@ -396,7 +415,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.1 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.2 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -600,7 +619,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.1 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.2 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 
