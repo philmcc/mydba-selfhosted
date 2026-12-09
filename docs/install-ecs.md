@@ -232,7 +232,7 @@ Amazon RDS documentation on SSL/TLS connections says where), and put it next to 
 Dockerfile:
 
 ```dockerfile
-FROM ghcr.io/philmcc/mydba:1.5.2
+FROM ghcr.io/philmcc/mydba:1.5.3
 COPY global-bundle.pem /etc/mydba/tls/rds-global-bundle.pem
 RUN chmod 644 /etc/mydba/tls/rds-global-bundle.pem
 ```

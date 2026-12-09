@@ -5,10 +5,51 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
+## 1.5.3
+
+Signed by MyDBA's release workflow, for `linux/amd64` and `linux/arm64`. It follows
+1.5.2.
+
+### Before you upgrade
+
+- **Nothing to do** beyond the usual backup of the stats database. One database
+  migration applies when the new image starts. Aurora clusters on the **Topology** page
+  take their Aurora cluster identifier as their name on the next discovery pass (every
+  five minutes).
+- **Helm chart 0.3.4** changes only its version and `appVersion`.
+
+### Changes since 1.5.2
+
+- **Aurora is detected on Aurora PostgreSQL 17.** The Aurora functions can be called
+  but are not listed in the `pg_proc` catalog, so the collector never recognised an
+  Aurora server: Aurora topology discovery did not run, and grouping relied only on
+  `aws.cluster_identifier` in the servers file. Discovery now runs, and the log no longer
+  shows `declared_aurora_cluster_not_detected` for every Aurora server.
+- **Fewer Aurora warnings.** The collector no longer reads WAL statistics on Aurora, and
+  Aurora readers no longer read `pg_stat_wal_receiver`. Aurora refuses both, which logged
+  `failed_to_collect_wal_stats` and `failed_to_get_upstream` on every collection.
+- **Aurora clusters are named after their cluster identifier.** A cluster grouped by its
+  Aurora cluster identifier is called by that identifier, including a cluster that an
+  earlier version named after one of its readers. A display name set on the **Topology**
+  page is never changed.
+- **No API-key warning after a restart.** For about ten minutes after an upgrade or
+  restart, the collector logged `api_key_shared_across_machines` naming the container
+  it replaced. That is now an information message. If the warning appears more than 11
+  minutes after the collector started, a second MyDBA container is writing to the same
+  stats database, and the warning says to stop it.
+
 ## 1.5.2
 
 Published 2026-12-09, signed by MyDBA's release workflow, for `linux/amd64` and
-`linux/arm64`. It follows 1.5.1.
+`linux/arm64`, digest `sha256:af1d42ddd6020fcc0cf88cdd9d0db6632d16f400cc520ce0454403ae649dfe68`. It follows 1.5.1.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:af1d42ddd6020fcc0cf88cdd9d0db6632d16f400cc520ce0454403ae649dfe68 \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
 
 ### Before you upgrade
 
@@ -44,7 +85,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
+cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -81,7 +122,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
+cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -120,7 +161,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -176,7 +217,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -213,7 +254,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.2`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.3`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -264,7 +305,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.2@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.5.2 \
+  cosign verify ghcr.io/philmcc/mydba:1.5.3 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed

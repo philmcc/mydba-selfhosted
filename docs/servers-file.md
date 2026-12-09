@@ -302,7 +302,9 @@ the primary and replicas of one cluster.
   same way, when each is in the file with its own instance address. The writer is shown
   as the primary and the readers as its replicas.
 - **Aurora entries with the same `cluster_identifier`** (in their `aws` block) are one
-  cluster, named after the identifier, even when discovery cannot see them together
+  cluster, named after the identifier (a cluster an earlier version named after one of
+  its servers is renamed on the next discovery pass; a display name set on the
+  **Topology** page is never changed), even when discovery cannot see them together
   (for example, the monitoring login cannot call the `aurora_*` functions). The file says
   which servers belong together; each server still says whether it is the writer or a
   reader. The cluster is formed on the collector's next discovery pass after the file is
@@ -415,7 +417,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.2 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.3 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -619,7 +621,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.2 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.3 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 

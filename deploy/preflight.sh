@@ -34,7 +34,7 @@
 # human for an empty database, or a server without those roles).
 set -uo pipefail
 
-readonly PREFLIGHT_IMAGE_REFERENCE='ghcr.io/philmcc/mydba:1.5.2'
+readonly PREFLIGHT_IMAGE_REFERENCE='ghcr.io/philmcc/mydba:1.5.3'
 readonly PREFLIGHT_STOP_LINE='STOP: this database holds other data. Ask the human for an empty database.'
 readonly PREFLIGHT_ROLES_STOP_LINE='STOP: this server already has roles MyDBA would take over. Ask the human for a PostgreSQL server without them.'
 # Every role MyDBA's first start creates or alters. MyDBA's own tests check that this

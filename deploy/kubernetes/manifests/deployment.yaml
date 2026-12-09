@@ -39,7 +39,7 @@ spec:
       # here; it does start with privilege escalation turned off (docs/security.md).
       containers:
         - name: mydba
-          image: ghcr.io/philmcc/mydba:1.5.2
+          image: ghcr.io/philmcc/mydba:1.5.3
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
