@@ -232,7 +232,7 @@ Amazon RDS documentation on SSL/TLS connections says where), and put it next to 
 Dockerfile:
 
 ```dockerfile
-FROM ghcr.io/philmcc/mydba:1.5.3
+FROM ghcr.io/philmcc/mydba:1.5.4
 COPY global-bundle.pem /etc/mydba/tls/rds-global-bundle.pem
 RUN chmod 644 /etc/mydba/tls/rds-global-bundle.pem
 ```
@@ -258,7 +258,12 @@ block under `TaskRole` in the template (it is the policy from the collector's AW
 set-up guide: `rds:DescribeDBLogFiles`, `rds:DownloadDBLogFilePortion`,
 `rds:DescribeDBClusters` for Aurora cluster endpoints, and `cloudwatch:GetMetricData`),
 narrow its `Resource` lines to your instances, and update the stack. Then add the
-server in MyDBA without AWS access keys.
+server in MyDBA without AWS access keys: in the servers file, give it an `aws` block
+([Amazon RDS and Aurora](servers-file.md#amazon-rds-and-aurora)); in the web interface,
+set up its RDS log collection and leave the key fields empty. CloudWatch metrics then
+use the task role too, even for a servers-file entry with `log_collection: false`. A
+server with neither keys nor one of those settings gets no CloudWatch metrics, and the
+collector logs `cloudwatch_skipped_no_aws_credentials` once for it.
 
 ### Without CloudFormation
 

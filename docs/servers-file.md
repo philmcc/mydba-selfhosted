@@ -225,7 +225,7 @@ PostgreSQL log). The keys are all optional, so `aws: {}` is enough for an RDS in
 | `instance_identifier` | The DB instance identifier, the first part of an instance endpoint. Default: read from the host. |
 | `cluster_identifier` | Aurora only: the DB cluster identifier. Default: read from a cluster host name, otherwise none. Entries with the same `cluster_identifier` are one cluster on the **Topology** page ([Replicas and clusters](#replicas-and-clusters)). |
 | `log_collection` | `true` or `false`. Default `true`. |
-| `credentials` | `iam_role`, the only value and the default. Logs are read with the AWS credentials the MyDBA container already has (task role, instance profile or IRSA). No access key is ever stored. |
+| `credentials` | `iam_role`, the only value and the default. Logs and CloudWatch metrics are read with the AWS credentials the MyDBA container already has (task role, instance profile or IRSA). No access key is ever stored. |
 
 ```yaml
 servers:
@@ -260,6 +260,8 @@ of whichever instance is the writer at the time.)
 
 The container's AWS credentials need `rds:DescribeDBLogFiles` and
 `rds:DownloadDBLogFilePortion` on the instances, and `rds:DescribeDBClusters` for Aurora.
+CloudWatch metrics (CPU, memory, storage, I/O) need `cloudwatch:GetMetricData`; they are
+read for every entry with an `aws` block, `log_collection: false` included.
 The PostgreSQL parameter group decides what reaches the log: set `log_min_duration_statement`
 for slow queries.
 
@@ -417,7 +419,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.3 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.4 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -621,7 +623,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.3 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.4 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 

@@ -5,10 +5,57 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
-## 1.5.3
+## 1.5.4
 
 Signed by MyDBA's release workflow, for `linux/amd64` and `linux/arm64`. It follows
-1.5.2.
+1.5.3.
+
+### Before you upgrade
+
+- **Nothing to do** beyond the usual backup of the stats database. Two database
+  migrations apply when the new image starts. An Aurora cluster that is identified by
+  its cluster endpoint takes the cluster identifier from that endpoint as its name on the
+  next discovery pass (every five minutes), instead of the whole host name; a display name
+  set on the **Topology** page is never changed. The other migration adds functions that
+  a self-hosted installation does not use.
+- **CloudWatch needs `cloudwatch:GetMetricData`.** Servers that had no CloudWatch metrics
+  start collecting them (see below). If the container's role or the access key you
+  entered lacks that permission, the log shows `cloudwatch_api_error` every minute; add
+  the permission
+  ([Install on Amazon ECS](install-ecs.md#collecting-logs-and-metrics-from-rds-or-aurora)).
+- **Helm chart 0.3.5** changes only its version and `appVersion`.
+
+### Changes since 1.5.3
+
+- **CloudWatch metrics for RDS and Aurora instances.** CPU, memory, storage and I/O from
+  Amazon CloudWatch were read only for servers added by an Aurora cluster endpoint. A
+  server added by its own instance address, which the servers file asks for, never got
+  them, with or without an access key. They are now read for every RDS or Aurora
+  instance address.
+- **CloudWatch uses the container's role.** A server with an `aws` block in the servers
+  file, or one whose RDS settings in the web interface have no access key, now reads
+  CloudWatch with the container's AWS role (ECS task role, instance profile or EKS
+  service account), as its log collection already did. This includes a servers-file entry
+  with `log_collection: false`. A server with neither an access key nor one of those
+  settings logs `cloudwatch_skipped_no_aws_credentials` once, saying why.
+- **Database counts on the dashboard.** A cluster with one server, such as an RDS
+  instance with no replicas, showed **Databases 0 · 0 B** and 0 connections on the
+  dashboard although it was collecting. It now shows its databases, their size and its
+  connections, and grouping the dashboard by tag puts it in its own group instead of
+  **Unassigned**.
+
+## 1.5.3
+
+Published 2026-12-09, signed by MyDBA's release workflow, for `linux/amd64` and
+`linux/arm64`, digest `sha256:273613ecdc5c3ae700c8a6b771d26bd2d0f31efd4f760cc677d67787eada0f2e`. It follows 1.5.2.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:273613ecdc5c3ae700c8a6b771d26bd2d0f31efd4f760cc677d67787eada0f2e \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
 
 ### Before you upgrade
 
@@ -45,7 +92,7 @@ Published 2026-12-09, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:af1d42ddd6020fcc0cf88cdd9d0db6632d16f400cc520ce0454403ae649dfe68 \
+cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:af1d42ddd6020fcc0cf88cdd9d0db6632d16f400cc520ce0454403ae649dfe68 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -85,7 +132,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
+cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -122,7 +169,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
+cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -161,7 +208,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -217,7 +264,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -254,7 +301,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.3`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.4`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -305,7 +352,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.3@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.5.3 \
+  cosign verify ghcr.io/philmcc/mydba:1.5.4 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed
