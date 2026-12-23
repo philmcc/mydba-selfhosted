@@ -374,11 +374,11 @@ password are all refused, and each message names the entry and says how to fix i
 MyDBA registers **every** server in the file. Whether it **collects** from them depends
 on the licence ([Licensing](licensing.md)).
 
-- **With no licence, nothing is collected.** Every server shows `Waiting for licence`.
-  This is expected on a first start. Nothing is lost: as soon as a licence is installed
-  (**Settings → License**, or `LICENSE_FILE`), the next pass starts collecting, within
-  about a minute, with nothing to restart. Get a free licence, valid for one server, at
-  <https://mydba.dev/self-hosted/licence>.
+- **With no licence, one database on one server is collected.** The first server
+  MyDBA monitors collects one database; the other servers show `No licence` and are not
+  collected. Nothing is lost: as soon as a licence is installed (**Settings → License**,
+  or `LICENSE_FILE`), the next pass collects the rest, within about a minute, with
+  nothing to restart. Connect in **Settings → License** for Free coverage on one primary.
 - **A licence covers a number of servers.** Servers are admitted in the order they are
   listed in the file, up to that number. The ones beyond it show `Over licence limit`
   and are not collected until you remove a server or install a licence that covers more.
@@ -419,7 +419,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.4 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.6.0 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -489,13 +489,13 @@ Open **Monitoring Targets**. In file mode:
 - A banner at the top says `Servers on this installation are managed by your config file`,
   names the file, says to edit it and redeploy, and when it was last applied and how many
   databases on how many servers it holds.
-- If servers are held, the banner says how many: `3 of 4 servers are waiting for a
-  licence — nothing is collected until one is installed`, or that they are over your
-  licence's limit.
+- If servers are held, the banner says how many: that they are over your licence's
+  limit, or, with no licence, `1 of 2 servers is not collected: without a licence one
+  database on one server is collected.`
 - **Add Connection** and the Edit, Delete and Archive controls are not there. They are
   removed, not greyed out.
 - Each database card has a `Managed by config file` badge and its slug. A held server
-  shows `Waiting for licence` or `Over licence limit`, and under it the next step
+  shows `Waiting for licence`, `Over licence limit` or `No licence`, and under it the next step
   (install a licence in **Settings → License**, or remove a server from the file) in
   place of the usual collection status.
 - A **Monitoring settings** button on each card opens what stays in the interface for
@@ -623,7 +623,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.5.4 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.6.0 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 
@@ -652,8 +652,8 @@ without ever handling a password.
 8. Wait about a minute, then read `mydba-selfcheck` and look at the check named
    `servers_file`:
    - `ok`: the file was applied.
-   - `warning` that says servers are waiting for a licence, or are over the licence's
-     limit: nothing is collected from them. Tell the human to install a licence, or one
+   - `warning` that says servers are not monitored, waiting for a licence, or over the
+     licence's limit: nothing is collected from them. Tell the human to install a licence, or one
      that covers more servers ([Licensing](licensing.md)).
    - `warning` that says the file has not been applied yet: wait a minute and read it
      again, then read the container log (search for `servers_file`).
@@ -673,7 +673,8 @@ Never print or commit a password.
 |---|---|
 | The container stops at start with a servers-file message | The file is missing, empty or invalid, and no file has been applied yet on this installation (the first start with `MYDBA_SERVERS_FILE`, including an existing installation adopting a file). MyDBA does not fall back to the web interface. Fix the file, or unset `MYDBA_SERVERS_FILE`. |
 | A banner says the previous configuration is still in effect | The last pass found a problem. Nothing was applied. Run `mydba-admin servers check`, fix each problem, redeploy. |
-| `Waiting for licence` on every server | No licence is installed. Install one in **Settings → License**. |
+| `No licence` on every server but one | No licence is installed, so one database on one server is collected. Install one in **Settings → License**. |
+| `Waiting for licence` on every server | The licence is not valid. Install one in **Settings → License**. |
 | `Over licence limit` on some servers | The licence covers fewer servers than the file lists. |
 | A server is listed but shows a connection error | The file was applied. The login or the network is wrong, as for any server. Open **Monitoring settings** on its card and use **Test Connection**. |
 | You cannot add a server in the web interface | By design in this mode. Edit the file. |

@@ -5,10 +5,62 @@ is in [Upgrading](upgrading.md). Back up the stats database before every upgrade
 ([Backup and restore](backup-and-restore.md)): restoring that backup is the only way back
 to an older image once a newer one has migrated the database.
 
+## 1.6.0
+
+- **Check existing offline licences first.** The new image trusts a different
+  signing key. [Check the file with the target image](upgrading.md#check-an-existing-offline-licence-before-upgrading)
+  before migrating the database. Keep the old image and licence together for rollback.
+
+- **Sign-in changes on upgrade.** Better Auth replaces the local password RPC.
+  Everyone signs in again. Set `PUBLIC_BASE_URL` for non-loopback installations.
+  Back up the entire stats database before upgrading. See [Upgrading](upgrading.md)
+  and [Users and sessions](security.md#users-and-sessions) for MFA and company login.
+
+- Existing offline files on the compatibility list keep their original expiry, limits and installation binding. New licences come from Shipyard.
+
+- **After upgrading, MyDBA makes one small call a day to mydba.dev.** Set
+  `MYDBA_REGISTRATION=off` BEFORE you upgrade if you do not want it; set after the
+  upgrade, it stops the call from the next container start, but the first call may
+  already have been made. While the installation is not connected, the call carries only
+  its installation ID, its version, whether it is connected and a random secret that
+  proves it is the same installation. If an administrator connects it, the daily call
+  fetches its licence and carries the installation's ID and version, a token that
+  identifies the connection, and four counts (monitored servers, replicas, databases and
+  users). Neither call ever carries host names, database names, queries, query text,
+  metrics or anything read from the servers you monitor. An installation with an
+  air-gapped licence makes no call on its own. See
+  [The connection to mydba.dev](configuration.md#the-connection-to-mydbadev) and
+  [Upgrading](upgrading.md#the-daily-call-to-mydbadev).
+- **Connect an installation to a mydba.dev account.** An administrator presses
+  **Connect to mydba.dev** on **Settings → License**, opens the link the page shows in any
+  browser and approves there; the installation then gets its licence from the account's
+  plan and keeps it renewed by itself once a day. **Check now** and **Disconnect** are on
+  the same page; members see the state only. See
+  [Connecting to mydba.dev](licensing.md#connecting-to-mydbadev).
+- Without a licence, the messages that say one database on one server is monitored now
+  say to connect to mydba.dev or install a licence.
+- `mydba-selfcheck` has a twelfth check, `mydba_connection`, and a `mydba_connection`
+  object in its report: a warning when a connected installation's licence check has failed
+  for 3 days, or its last successful check is more than 3 days old ([mydba.dev cannot be reached](troubleshooting.md#mydbadev-cannot-be-reached)).
+
+## 1.6.0 release candidates
+
+| Image | Status |
+|---|---|
+| 1.6.0-rc.1 | Reserved for the release rehearsal. Unpublished. |
+
 ## 1.5.4
 
-Signed by MyDBA's release workflow, for `linux/amd64` and `linux/arm64`. It follows
-1.5.3.
+Published 2026-12-12, signed by MyDBA's release workflow, for `linux/amd64` and
+`linux/arm64`, digest `sha256:a568816d3a4573cfe3b7acb98e563e7d98b73c7a1204eb1ca4c669477d7965cb`. It follows 1.5.3.
+To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
+
+```bash manual
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:a568816d3a4573cfe3b7acb98e563e7d98b73c7a1204eb1ca4c669477d7965cb \
+  --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# expect: Verification for ... -- The following checks were performed
+```
 
 ### Before you upgrade
 
@@ -51,7 +103,7 @@ Published 2026-12-09, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:273613ecdc5c3ae700c8a6b771d26bd2d0f31efd4f760cc677d67787eada0f2e \
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:273613ecdc5c3ae700c8a6b771d26bd2d0f31efd4f760cc677d67787eada0f2e \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -92,7 +144,7 @@ Published 2026-12-09, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:af1d42ddd6020fcc0cf88cdd9d0db6632d16f400cc520ce0454403ae649dfe68 \
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:af1d42ddd6020fcc0cf88cdd9d0db6632d16f400cc520ce0454403ae649dfe68 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -132,7 +184,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:68f8104f43447b13bd9ef7bb863d0f7c6c0e28ea0ca838f587e1229c175b68be \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -169,7 +221,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:70bcd49d96f248a83478937dd80024d4be3a6e6009737772d511d541aed060b4 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -208,7 +260,7 @@ Published 2026-12-08, signed by MyDBA's release workflow, for `linux/amd64` and
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:dcff61ac43e25353d8052770b31029dac23093f6a2b9442197891e77b9b79a56 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -264,7 +316,7 @@ Published 2026-12-05: the first image signed by MyDBA's release workflow, for
 To check that the image you pull is this one, signed by that workflow (cosign 3 or later):
 
 ```bash manual
-cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
+cosign verify ghcr.io/philmcc/mydba:1.6.0@sha256:b73983df6bee0a6254de84c64c9afe89c5d8686c68dc048e2be018d4c2020051 \
   --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # expect: Verification for ... -- The following checks were performed
@@ -301,7 +353,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:b73983df6bee0a6254de84c64c9afe8
   `licence` check's status (anything but `ok`) or on `.licence.state` (anything but
   `valid`, `expiring` or `grace`) as well
   ([Start here: mydba-selfcheck](troubleshooting.md#start-here-mydba-selfcheck)).
-- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.5.4`
+- **The image has a new name.** From 1.3.0 the image is published as `ghcr.io/philmcc/mydba:1.6.0`
   (the name ends in `/mydba`). 1.2.0 and earlier stay where they were, under the name
   ending in `/dbtuner-selfhosted`, and nothing newer is published there. When you
   upgrade, change the whole image reference, not only the version: `MYDBA_IMAGE` in
@@ -352,7 +404,7 @@ cosign verify ghcr.io/philmcc/mydba:1.5.4@sha256:b73983df6bee0a6254de84c64c9afe8
   format the workflow writes and reports `no signatures found`):
 
   ```bash manual
-  cosign verify ghcr.io/philmcc/mydba:1.5.4 \
+  cosign verify ghcr.io/philmcc/mydba:1.6.0 \
     --certificate-identity-regexp '^https://github.com/philmcc/Dbtuner/\.github/workflows/selfhosted-image-release\.yml@refs/(tags/selfhosted-v.+|heads/main)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   # expect: Verification for ... -- The following checks were performed

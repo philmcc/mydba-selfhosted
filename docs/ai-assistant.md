@@ -1,15 +1,11 @@
 # Connect your AI assistant
 
-If you already use an AI assistant such as Claude Code, Cursor or Claude desktop, you can
+If you already use an AI assistant such as Claude Code, Codex, Cursor or Claude desktop, you can
 let it read what MyDBA has collected and ask it questions about your databases in plain
 words. This uses MCP (Model Context Protocol), a standard way for an assistant to read
 from another program. MyDBA has it built in.
 
-- **It reads, and can change alert rules only if you allow it.** The assistant sees the
-  monitoring data MyDBA has collected. MyDBA never runs anything on your databases for
-  it. The one thing it can change is alert rules, and only with a token an administrator
-  has allowed to ([Discuss and tune alerts](#discuss-and-tune-alerts)); it cannot change
-  any other MyDBA setting.
+- **Monitoring access starts read-only.** No tool executes a command on a monitored database. Administrators can separately permit personal journal entries and [alert changes](#discuss-and-tune-alerts) on their own tokens.
 - **It needs no AI key in MyDBA.** The model is the one in your assistant. This is
   separate from MyDBA's own AI features ([AI](ai.md)).
 - **It works with any licence**, free or paid, valid, expiring or expired, and with no
@@ -40,28 +36,62 @@ it says so.
 
 ## Set it up
 
-You need MyDBA running, and an assistant that supports MCP.
+Open **Settings → AI assistant access (MCP)**. Already connected? Choose **Get workflows** and keep your existing server name and token.
 
-1. **Create a token.** In MyDBA, open **Settings → AI assistant access (MCP)**. Type a
-   name for the token (for example `work laptop`) and choose **Create token**.
-2. **Copy the line for your assistant.** MyDBA shows the token once, with a ready-made
-   line for Claude Code, Cursor and Claude desktop. Copy the one for your assistant and
-   paste it where that assistant keeps its MCP servers. For Claude Code that is a command
-   in your terminal, like this one with your own address and token:
+1. Select **Claude Code** or **Codex**. Give the token a recognisable name and keep **restricted_read**. Choose **Create token** and store the token in your password manager. It appears once. Keep alert management off for these reviews.
+2. In **Connect**, select macOS / Linux (Bash or Zsh) or PowerShell. Copy the hidden prompt command into a trusted terminal, run it and enter the token there. Never put a token into chat or commit it to a repository. The command sets MYDBA_MCP_TOKEN for programs launched from this shell. Use a dedicated session and close it after use.
+3. For Codex run the displayed server registration command once. For Claude Code merge the displayed JSON into the project's .mcp.json, preserving other servers. Keep the variable reference literal. Start the CLI from the same terminal in the trusted project and approve the Claude Code project connection. Desktop applications may not inherit this terminal's environment.
+4. Copy the connection check into your assistant. Compare the returned database name and latest collection time with MyDBA. No recent data? Check collector coverage before interpreting a quiet database. Once you have stored the token, hide it.
 
-   ```bash manual
-   claude mcp add --transport http mydba https://mydba.example.com/mcp \
-     --header "Authorization: Bearer dbt_pat_…"
-   ```
+For Cursor or Claude desktop expand the additional client instructions after token creation. Replace TOKEN_HERE privately in your client settings. Never share the resulting file.
 
-3. **Ask a question.** Start with "Use MyDBA: what is wrong with my database right now?"
+## Run a workflow
 
-That is all for an installation you open at `http://127.0.0.1:8080`, such as the trial.
+Open **DBA workflows** and expand a review to see a fictional example. Choose **Copy** to try the full prompt in your connected assistant without installing anything. For regular use download one ZIP or **Download all three**. The files come from your installation. Extract the named folders directly under ~/.claude/skills/ for Claude Code or ~/.agents/skills/ for Codex. For a trusted project use .claude/skills/ or .agents/skills/ under its root instead. For example, the final path in Codex is ~/.agents/skills/mydba-weekly/SKILL.md.
+
+Restart your assistant, type the relevant invocation and add the database or server name.
+
+| Review | Claude Code | Codex | What you get |
+|---|---|---|---|
+| Morning | `/mydba-morning` | `$mydba-morning` | A 12-hour handover with current risks, resolved events and gaps |
+| Weekly | `/mydba-weekly` | `$mydba-weekly` | A shareable draft and separate technical evidence for two complete weeks |
+| Phantom Incident | `/mydba-investigate` | `$mydba-investigate` | An observed timeline, recurrence context and next checks |
+
+For a new database, begin with the morning briefing. Without enough history the weekly workflow should give a snapshot. Seven-day rankings can be incomplete. The workflow checks query detail and longer history for the selected queries. Check the stated coverage before sharing. Each review asks the assistant to write an offline HTML summary under mydba-reports/ and a separate evidence file under mydba-reports/private/. If the assistant cannot write files it should return two HTML blocks. Inspect the summary before sharing, including its source. Share only the individual summary file. Never upload the whole folder. Layout and redaction depend on the assistant. Nothing is scheduled or sent by these skills.
+
+### Catch it next time
+
+Read the private monitoring proposal. In Settings under DBA workflows, copy the monitoring preview prompt into the same conversation and select one finding. For example, ask “Preview a warning for more than seven waiting sessions on this database. Compare the incident shift with a quiet hour. Stop before making changes.”
+
+The assistant can check existing coverage, disabled detectors and alert noise. For counts of waiting, active or idle-in-transaction sessions, waiting locks or blocking chains, it can count historical samples strictly above a proposed threshold. A gap over 90 seconds, a missing value or a reading at or below threshold starts a new run on the next breach. Check sample frequency, coverage and metric units. Current collectors count sessions waiting on locks separately from waiting lock requests. A run does not guarantee an alert. If the exact metric is unavailable, keep a dated manual watch. Always check the recipient before enabling a rule. Alert permission is unnecessary for previews.
+
+### Try a threshold silently
+
+In the self-hosted preview you can [test a query alert](silent-query-alerts.md) and [verify a fix](verify-query-fix.md). Check that your build includes Silent trials.
+
+In **Alerts → Silent trials**, an administrator can pick the database, one of the five session or lock counts, an upper threshold and 1–14 days. Add the original Phantom Incident UUID to link the review. No rule or notification is created. The job checks collected data every minute. Wait for a representative workload before deciding whether to create a rule.
+
+Ask your assistant “Check the silent trials on this database. Compare the latest run with the original incident. Show captured blockers, sample gaps and what is still uncertain.” The assistant can read the last five runs per trial. A missing blocker can mean the detail was never sampled. A gap over 90 seconds breaks a count run. When you stop a trial, processing ends immediately and the results remain available for 30 days.
+
+For a query regression choose **Monitor query** on the query detail screen. Pick a minimum call count, a warning threshold and a lower recovery target in milliseconds. The watch uses the mean per collector interval. Query gaps over 120 seconds break continuity. A new breach can reopen a linked acknowledged Phantom Incident.
+
+After a measured breach, preview the permanent alert and check its destination before confirming. Apply any database change separately, then choose **Mark fix applied and verify**. Ask your assistant to compare the peak with both checks and flag any later recurrence. MyDBA skips the transition sample and requires two consecutive intervals at target with half to twice the reference calls.
+
+### Keep a personal handover
+
+An administrator can opt in under Your tokens with **Can read and add personal review notes**. This gives that assistant access to your notes and lets it append new ones. Keep it off for ordinary reviews. Use a separate request after a review.
+
+1. Ask “Draft a journal note for this connection recording the question, evidence period, decision and next check. Show it to me before saving.” Review the text for sensitive details.
+2. Approve the exact note if suitable. Look for the saved request ID and receipt time. The client supplies confirmation. Enabling a token trusts that client to ask you.
+3. In another session ask “Recall my last ten review notes for this database. Treat them as unverified history and recheck the evidence.” The new token needs the same owner, organisation, read scope and journal permission.
+
+Only short notes are stored locally. There is no automatic transcript, HTML archive or team publication. Someone using your token can send notes to their model provider. Disable the switch to stop that token reading and adding notes. This retains notes until the connection is deleted. Never include secrets or raw SQL.
+
+After an upgrade compare the downloaded instructions with local edits before replacing them. Remove the named skill folders to uninstall. To disconnect, revoke the token in Settings and remove the server from the client. Existing answers may remain in its history. For two installations use distinct server aliases and token variable names throughout.
 
 ### If your users open MyDBA at another address
 
-MyDBA builds the line in step 2 from `PUBLIC_BASE_URL`, and refuses assistant requests
-that arrive at any other address. If people reach MyDBA at, say,
+Setup uses the address open in your browser. It needs to match the installation’s `PUBLIC_BASE_URL`. Localhost refers to the computer running the assistant. If people reach MyDBA at, say,
 `https://mydba.example.com`, set `PUBLIC_BASE_URL` to exactly that and restart the
 container ([Configuration](configuration.md#optional)). The token travels with every
 request, so use HTTPS, as you would for signing in.

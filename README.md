@@ -3,12 +3,20 @@
 MyDBA monitors PostgreSQL from inside your own network. It runs as one container that
 collects statistics from the servers you add, scores their health continuously, shows
 their queries, waits, locks and vacuum activity, and sends alerts to the channels you
-choose. Everything it collects is stored in a PostgreSQL database you provide, and
-nothing leaves your network unless you set up an alert channel, AI with your own
-provider key, or Amazon RDS log collection. MyDBA needs a licence to collect data: a
-free licence for one server comes from <https://mydba.dev/self-hosted/licence> and is
-renewed yearly at no cost, and a paid licence covers more. A licence is a file MyDBA
-checks offline, without contacting anyone, and it sends no usage data.
+choose. Everything it collects is stored in a PostgreSQL database you provide, and nothing
+read from your databases leaves your network unless you set up an alert channel, AI
+with your own provider key, or Amazon RDS log collection. MyDBA does make one small
+call a day to mydba.dev: while it is not connected, that call carries only its
+installation ID, its version, whether it is connected and a random secret that proves
+it is the same installation (`MYDBA_REGISTRATION=off` switches it off); once an
+administrator connects it, the daily call fetches its licence and carries the
+installation's ID and version, a token that identifies the connection, and four counts
+(monitored servers, replicas, databases and users); never host names, database names,
+queries, query text or metrics. With an
+air-gapped licence installed it makes no call on its own. Without a licence MyDBA
+monitors one database on one server; to monitor more, connect the installation to a
+mydba.dev account or install a licence. See the daily connection settings
+([Configuration](docs/configuration.md#the-connection-to-mydbadev)).
 
 ## Try it in five minutes
 
@@ -24,7 +32,7 @@ From the top of this repository:
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.5.4' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
@@ -35,8 +43,7 @@ docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id}'
 ```
 
 Open <http://127.0.0.1:8080> and sign in as `admin@example.com` with the password
-`change-me-trial-password`. Add a server, then paste a licence in
-**Settings → License**: without one the dashboard works but nothing is collected.
+`change-me-trial-password`. Change the initial password when prompted. Add a server and follow [Licences](#licences) to connect the installation.
 
 ## Install it properly
 
@@ -57,11 +64,11 @@ The details are in [Requirements](docs/requirements.md).
 
 ## Licences
 
-Without a licence the dashboard works and you can add one server, but nothing is
-collected. A free licence for one server takes a minute: get it at
-<https://mydba.dev/self-hosted/licence> and renew it yearly at no cost. For more servers,
-contact us at support@mydba.dev for a paid licence. A licence is a file MyDBA checks
-offline: it never contacts us and sends no usage data.
+Without a licence, MyDBA monitors one database on one server. For all databases on
+one primary, open **Settings → License → Connect to mydba.dev** and approve the
+installation with your Free account. Keep the browser code private. For more servers
+choose Pro or Unlimited in [account billing](https://mydba.dev/account/billing).
+For a disconnected deployment use [Unlimited air-gapped setup](https://mydba.dev/docs/air-gapped).
 
 How licences, the installation ID and licence files work is in
 [Licensing](docs/licensing.md).

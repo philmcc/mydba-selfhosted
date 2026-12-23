@@ -145,6 +145,13 @@ server, so the two would take over each other's logins.
    ([Configuration](configuration.md#optional)). Remove it again when the restore is
    done.
 
+   For Better Auth, reuse the same stats database owner if the old roles remain.
+   The preparation start can replace an orphaned `mydba_auth` login only when
+   its installer marker matches both role IDs and the login has no active sessions,
+   unexpected memberships, elevated privileges or database dependencies. If the
+   installer refuses it, check for a surviving installation or use a clean server.
+   Do not remove a role still used by another database.
+
 3. Check the target before anything is deleted. This shows the server and database the
    commands will act on, and passes only if that database holds nothing (no tables,
    views, sequences or functions outside extensions), or holds exactly the MyDBA
@@ -224,7 +231,12 @@ server, so the two would take over each other's logins.
    checked: in the same database session that deletes, it reads the target again (the
    connection settings in `.env`, the server, the database and what it holds) and
    compares it with what step 3 recorded. If anything differs, for example `.env` was
-   edited since, it deletes nothing and stops:
+   edited since, it deletes nothing and stops.
+
+   On a same-server restore the installer can leave a schema permission behind
+   on PostgreSQL's default public schema. The following transaction removes
+   that permission only for the authentication login marked by this installer.
+   The next start still checks that the login has no other dependencies.
 
    ```bash doctest group=restore
    stats_db() {
@@ -263,8 +275,24 @@ server, so the two would take over each other's logins.
    WHERE d.datname = current_database() \gset
    SELECT :'target_identity' = :'checked_target' AS target_unchanged \gset
    \if :target_unchanged
+   BEGIN;
    DROP OWNED BY CURRENT_USER;
    CREATE SCHEMA IF NOT EXISTS public;
+   \if :has_installation
+   DO $restore$
+   BEGIN
+       IF EXISTS (
+           SELECT FROM pg_catalog.pg_roles AS login_role
+           WHERE login_role.rolname = 'mydba_auth'
+             AND pg_catalog.shobj_description(login_role.oid, 'pg_authid') =
+                 format('mydba-auth-v1:%s:%s', current_user::regrole::oid, login_role.oid)
+       ) THEN
+           REVOKE USAGE ON SCHEMA public FROM mydba_auth;
+       END IF;
+   END
+   $restore$;
+   \endif
+   COMMIT;
    \echo emptied: :target_identity
    \else
    \echo STOP: the target is not the database step 3 checked. Nothing was deleted.
@@ -470,8 +498,24 @@ FROM pg_database d,
 WHERE d.datname = current_database() \gset
 SELECT :'target_identity' = :'checked_target' AS target_unchanged \gset
 \if :target_unchanged
+BEGIN;
 DROP OWNED BY CURRENT_USER;
 CREATE SCHEMA IF NOT EXISTS public;
+\if :has_installation
+DO $restore$
+BEGIN
+    IF EXISTS (
+        SELECT FROM pg_catalog.pg_roles AS login_role
+        WHERE login_role.rolname = 'mydba_auth'
+          AND pg_catalog.shobj_description(login_role.oid, 'pg_authid') =
+              format('mydba-auth-v1:%s:%s', current_user::regrole::oid, login_role.oid)
+    ) THEN
+        REVOKE USAGE ON SCHEMA public FROM mydba_auth;
+    END IF;
+END
+$restore$;
+\endif
+COMMIT;
 \echo emptied: :target_identity
 \else
 \echo STOP: the target is not the database the check checked. Nothing was deleted.

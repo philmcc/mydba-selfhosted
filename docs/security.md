@@ -5,12 +5,13 @@ its secrets live, and what it stores.
 
 ## What runs in the container
 
-One container runs eleven programs under a process supervisor (`supervisord`, as
-root). `supervisorctl status` inside the container lists the same eleven.
+One container runs thirteen programs under a process supervisor (`supervisord`, as
+root). `supervisorctl status` inside the container lists the same thirteen.
 
 | Program | What it does | Listens on | Runs as |
 |---|---|---|---|
 | `nginx` | The web server: serves the interface and passes requests to the programs below. The only listener reachable from outside the container. | `0.0.0.0:8080` (the `PORT` setting) | `root` (its worker processes too) |
+| `installation-auth` | Better Auth checks passwords, company sign-in, MFA and browser sessions against the stats database. | `127.0.0.1:3102` | `mydba-auth` |
 | `postgrest` | The API. Every page's data comes from the stats database through it. | `127.0.0.1:3000` | `root` |
 | `collector` | Connects to the servers you monitor, reads their statistics and writes them to the stats database. | nothing | `root` |
 | `notification-dispatcher` | Delivers alerts to the Slack, Microsoft Teams and PagerDuty channels you add. | nothing | `root` |
@@ -18,6 +19,7 @@ root). `supervisorctl status` inside the container lists the same eleven.
 | `mcp-server` | The endpoint AI assistants connect to (`/mcp`). | `127.0.0.1:3500` | `root` |
 | `cron` | Scheduled jobs: alert evaluation, health scoring, summaries and removing old history. | nothing | `root` |
 | `servers-file-sync` | Applies the servers file (`MYDBA_SERVERS_FILE`) every minute, with a login of its own, `mydba_servers_file`, whose password changes on every start. Without the setting it does nothing. | nothing | `root` |
+| `licence-sync` | Keeps this installation's connection to mydba.dev: the daily registration (unless `MYDBA_REGISTRATION=off`), **Connect**, the daily licence refresh while connected, and **Disconnect**. With an air-gapped licence installed it makes no call on its own, only the ones that follow an administrator's **Connect** ([Configuration](configuration.md#the-connection-to-mydbadev)). | nothing | `root` |
 | `ai-server` | The AI features. It answers "AI is not set up" until an administrator sets up a provider. | `127.0.0.1:3100` | `mydba-ai` |
 | `executor` | The built-in SQL runner: applies the changes an administrator approves to the server they are for, with the write login stored for that server. | nothing | `mydba-runner` |
 | `executor-api` | Receives **Apply SQL** submissions from the interface and passes them to the API with your session. | `127.0.0.1:3300` | `mydba-executor-api` |
@@ -46,13 +48,16 @@ The submission service holds no secret. The other eight programs run as root.
 
 ## Outbound connections
 
-Alerts always appear in MyDBA. Nothing is sent outside your network unless you add
-an alert channel, set up AI, or set up log collection for an Amazon RDS or Aurora
+Alerts always appear in MyDBA. Apart from one small daily registration call to
+mydba.dev (described below, and switched off with `MYDBA_REGISTRATION=off`), nothing
+is sent outside your network unless you add an alert channel, set up AI, connect the
+installation to mydba.dev, or set up log collection for an Amazon RDS or Aurora
 server. The full list of connections the container opens, other than to your stats
 database and the servers you monitor:
 
 | Feature | Destination | Port | When |
 |---|---|---|---|
+| The connection to mydba.dev (`licence-sync`) | `api.mydba.dev` | 443 | once a day to register, unless `MYDBA_REGISTRATION=off`; while connected, once a day to refresh the licence; and when an administrator presses **Connect**, **Check now** or **Disconnect**. With an air-gapped licence installed, no registration and no call on its own unless an administrator has connected the installation. What each call carries: [Configuration](configuration.md#the-connection-to-mydbadev) |
 | Slack alerts | `hooks.slack.com`, or the host in the webhook address you enter | 443 (or the port in the address) | only if a Slack channel exists |
 | Microsoft Teams alerts | the host in your Teams webhook address | 443 (or the port in the address) | only if a Teams channel exists |
 | PagerDuty alerts | `events.pagerduty.com`, or `events.eu.pagerduty.com` for the EU region | 443 | only if a PagerDuty channel exists |
@@ -63,9 +68,10 @@ database and the servers you monitor:
 | AWS credentials: container role | the ECS task-role endpoint `169.254.170.2`, or the address in `AWS_CONTAINER_CREDENTIALS_FULL_URI` (EKS Pod Identity: `169.254.170.23`) | 80 | only for RDS or Aurora logs or metrics with no access key entered, when ECS or EKS sets those variables |
 | AWS credentials: instance role | the EC2 instance metadata endpoint `169.254.169.254` | 80 | only for RDS or Aurora logs or metrics with no access key entered and no other credentials found (an EC2 instance profile) |
 
-With no alert channel, no AI setup and no RDS or Aurora log collection, MyDBA makes
-no outbound connection other than to your stats database and the servers you
-monitor.
+With `MYDBA_REGISTRATION=off`, no connection to mydba.dev, no alert channel, no AI
+setup and no RDS or Aurora log collection, MyDBA makes no outbound connection other
+than to your stats database and the servers you monitor. With an air-gapped licence
+installed, the registration is not sent either, whatever `MYDBA_REGISTRATION` says.
 
 Name lookups for those hosts go to the DNS resolver the container is given (with
 Docker, its embedded resolver, which forwards to the host's). Your users' browsers
@@ -154,13 +160,13 @@ it.
 ### Routes and sessions
 
 Most routes need a signed-in session. A few answer without one, by design.
-The table gives what each answers when called with no session token; the test that
+The table assumes a same-origin browser request with no session cookie; the test that
 checks this guide calls each one against a running container.
 
 | Route | Method | Without a session | Why |
 |---|---|---|---|
 | `/api/rpc/get_self_hosted_info` | `GET` | 401, refused | The API: every data function needs a session. |
-| `/api/ai/explain-plan` | `POST` | 401, refused | The AI features need a session (`session_rejected`). |
+| `/api/ai/explain-plan` | `POST` | 401, refused | The AI features need a session (`session_required`). |
 | `/api/test-connection` | `POST` | 401, refused | **Test connection** needs a session, so nobody who can reach the port can make the container probe hosts of their choosing. The web server checks the session before the tester is reached. Before 1.3.0 this check could be passed without a session once someone had signed in (see the [release notes](release-notes.md)). |
 | `/api/list-databases` | `POST` | 401, refused | Lists the other databases on a server when you add one. The same session check as Test connection. |
 | `/mcp` | `POST` | 401, refused | AI assistants authenticate with a personal access token. |
@@ -169,24 +175,46 @@ checks this guide calls each one against a running container.
 | `/healthz` | `GET` | 200, public | The container's health check: proves the web server, the API and the stats database answer. Returns no data. |
 | `/livez` | `GET` | 200, public | The liveness check: answered by the web server alone, without the API or the stats database. Returns `ok` and no data. |
 | `/mcp/healthz` | `GET` | 200, public | The AI-assistant endpoint's health check. Returns no data. |
-| `/api/ai/health` | `GET` | 200, public | The AI service's health check. Returns no data. |
+| `/api/ai/health` | `GET` | 401, refused | The AI proxy requires a live session. |
 | `/login` | `GET` | 200, public | The sign-in page (the interface's static files are public; the data behind them is not). |
-| `/api/rpc/login` | `POST` | 200, public | Sign-in itself. Wrong credentials get an empty answer (`null`), the same for an unknown address, a wrong password and a disabled user. |
+| `/api/auth/session` | `GET` | 200, public | Reports anonymous status and available login methods. |
+| `/api/rpc/login` | `POST` | 401, refused | Retired. Use browser sign-in. |
 | `/api/rpc/get_collector_write_credentials` | `POST` | 200, public | Used by the built-in collector. Answers nothing without the collector's API key; two other collector functions (`report_collector_heartbeat`, `report_collector_diagnostics`) are guarded the same way. |
 | `/api/rpc/report_collection_status` | `POST` | 401, refused | Collection results cannot be recorded through the web port, with or without a session: the built-in collector records them through its own database login. `validate_collector_api_key` is refused the same way. |
 
-## No telemetry
+## What MyDBA sends to mydba.dev
 
-MyDBA sends no telemetry, usage data or licence checks to its makers; licences are verified offline.
+Licences are verified offline, inside the container. MyDBA makes one small call a day
+to mydba.dev on its own:
+
+- **Not connected:** the call carries the installation ID (a random identifier), its
+  version, whether it is connected, and a random secret that proves it is the same
+  installation. Switch it off with `MYDBA_REGISTRATION=off`.
+- **Connected** (an administrator chose to connect it): the call fetches the licence and
+  carries the installation's ID and version, a token that identifies the connection, and
+  four counts (monitored servers, replicas, databases and users).
+
+Neither call ever carries host names, database names, queries, query text, metrics or
+anything read from the servers you monitor. With an air-gapped licence installed,
+MyDBA makes no call on its own; it calls mydba.dev only if an administrator connects
+it. Exactly what each call carries is in
+[Configuration](configuration.md#the-connection-to-mydbadev).
+
+Connecting is approved in a browser: **Settings → License** shows a connection code and
+a link to mydba.dev, and an administrator opens that link themselves, in any browser.
+The installation's web interface never loads a page, script, font or image from
+mydba.dev, and the code is shown only to administrators. It expires after 15 minutes
+and is used once.
 
 ## Secrets
 
 | Secret | Where it lives | Who can read it | How to rotate it |
 |---|---|---|---|
 | Stats-database password (`STATS_DB_PASSWORD`) | Your container settings (`.env`, Kubernetes secret, ECS secret). Inside the container: the environment of every program except the AI service and the web server, and the root-only scheduled-jobs table. | Root in the container; anyone who can inspect the container on the host (for example `docker inspect`) or read your deployment settings. | Change the role's password on the database server (`ALTER ROLE … PASSWORD`), update the setting, and recreate the container. |
-| Generated role passwords (`authenticator`, `collector_writer`, `mcp_service`, `ai_service`, `mydba_statsdb_monitor`) and the token between the web server and the connection tester | Created by MyDBA. In the stats database as role passwords, and inside the container in the root-only configuration files, the programs' environment, and (for `ai_service`) a file only `mydba-ai` can read. | Root in the container; `ai_service`'s also the AI service. | Every start sets new ones, so a leaked one stops working at the next restart. This is also why only one MyDBA container may use a stats database: a second one's start changes the logins the first is using. |
+| Generated role passwords (`authenticator`, `collector_writer`, `mcp_service`, `ai_service`, `mydba_statsdb_monitor`, `mydba_auth`) and the token between the web server and the connection tester | Created by MyDBA. In the stats database as role passwords, and inside the container in the root-only configuration files, the programs' environment, and separate private files for the AI and authentication services. | Root in the container and each service for its own credentials. | Every start sets new ones, so a leaked one stops working at the next restart. This is also why only one MyDBA container may use a stats database: a second one's start changes the logins the first is using. |
 | First administrator password (`ADMIN_PASSWORD`) | Your container settings, and the environment of every root program except the web server, for as long as it is set. While set, every start also sends it to the stats database inside the provisioning statement, where it is ignored once a user exists; that statement can reach the server's log (see below). | Root in the container; anyone who can inspect the container or read your deployment settings or the stats-database server's log. Unlike MyDBA's own login passwords it stays valid until someone changes it. | Remove `ADMIN_EMAIL` and `ADMIN_PASSWORD` after the first start and recreate the container: later starts do not need them (checked: the container started healthy without them and the administrator signed in). Then change the administrator's password in MyDBA. A later start with the old `ADMIN_PASSWORD` still set does not change it back (checked: after a change and a recreate with the old value, the old password was refused and the new one accepted). |
-| Session signing secret | The stats database (MyDBA's configuration table, readable only by the stats-database owner), the API's root-only configuration file, and a file only `mydba-ai` can read. | The stats-database owner, root in the container, the AI service, and anyone who can read the server's records of the first start (see below). | Set `DBTUNER_ROTATE_JWT_SECRET=1` for one start: everyone is signed out. Remove it afterwards. |
+| Better Auth secret | The stats database and a private runtime file. Protect the entire backup, including the private schema. | The database owner, root and the authentication service. | Keep with the database on restore. Changing this secret can make factors and provider credentials unreadable. |
+| Internal assertion signing secret | The stats database (MyDBA's configuration table, readable only by the stats-database owner), the API's root-only configuration file, and separate private files for `mydba-ai` and `mydba-auth`. | The stats-database owner, root in the container, the AI and authentication services, and anyone who can read the server's records of the first start (see below). | Set `DBTUNER_ROTATE_JWT_SECRET=1` for one start: everyone is signed out. Remove it afterwards. |
 | Installation encryption key | The stats database (the same configuration table), and the database connection settings of the API, the collector, the alert dispatcher and the AI service. When `STATS_DB_USER` is a superuser, also the stats database's default settings (`ALTER DATABASE … SET app.encryption_key`). | The stats-database owner, root in the container, the AI service. When `STATS_DB_USER` is a superuser: **any role that can log in to that PostgreSQL server** (it can read the database's default settings in `pg_db_role_setting`), and every session on the stats database (`current_setting('app.encryption_key')`). Also anyone who can read the server's records of the statements that carry it. See below. | It cannot be changed: a new key would make every stored password unreadable. Protect the stats database, its server and its backups instead. |
 | Built-in collector API key | The stats database (the configuration table), and the environment of the root programs except the web server. Every start also sends it to the stats database inside the provisioning statement (see below). Nothing outside the container uses it. | The stats-database owner, root in the container, and anyone who can read that statement where the server records it. It does not change by itself, and it unlocks a public route: `/api/rpc/get_collector_write_credentials` returns, for this key, the collector's current database login (`collector_writer` and its password), so whoever holds the key and can reach the web port gets that login (checked). | Set `DBTUNER_ROTATE_COLLECTOR_API_KEY=1` for one start, then remove it: the old key stops working at once and the built-in collector gets the new one. |
 | Passwords of the servers you monitor, and AWS keys for RDS or Aurora log collection | The stats database, encrypted with the installation encryption key. | The collector and the connection tester when they connect; anyone holding both the stats database and the encryption key. The interface never shows them again. | Change the password on the monitored server, then edit the server in MyDBA. |
@@ -230,12 +258,11 @@ database as SQL text:
   `ALTER DATABASE … SET`; and a provisioning `SELECT` that carries the built-in
   collector's API key and, while `ADMIN_PASSWORD` is set, the first administrator's
   password;
-- the first start: the encryption key, the session signing secret and the collector
+- the first start: the encryption key, the internal assertion signing secret and the collector
   API key, each in an `INSERT`; a rotation (`DBTUNER_ROTATE_JWT_SECRET`,
   `DBTUNER_ROTATE_COLLECTOR_API_KEY`): the new value in an `UPDATE`;
-  `mydba-admin reset-password`: the new password in a `SELECT`;
-- every request to the API: its parameters, which include the password of every
-  sign-in and whatever is entered in the interface (server passwords, the AI provider
+  the recovery command sends a password hash to PostgreSQL.
+- the API parameters for configuration changes (server passwords, the AI provider
   key, webhook addresses).
 
 That PostgreSQL server can record them:
@@ -243,9 +270,8 @@ That PostgreSQL server can record them:
 - in its log: `log_statement = ddl` records the `ALTER ROLE` and `ALTER DATABASE`
   statements; `mod` also records the `INSERT` and `UPDATE` statements; `all` records
   everything, the provisioning `SELECT`, the `DO` block and every API request with
-  its parameters included (checked with `log_statement = all`: the log held a
-  sign-in's password, the collector API key, the encryption key, the session signing
-  secret and the `ALTER ROLE` passwords). A low
+  its parameters included. Older installations using SQL sign-in could also log
+  plaintext passwords. Protect historical logs as well as current logs. A low
   `log_min_duration_statement` records any of them that runs long enough,
   `log_min_error_statement` records one that fails, and audit extensions such as
   pgAudit record what they are set to;
@@ -260,7 +286,7 @@ That PostgreSQL server can record them:
   text.
 
 Each start replaces MyDBA's login passwords, so an old record holds a password that
-has already stopped working. The encryption key, the session signing secret, the
+has already stopped working. The encryption key, the internal assertion signing secret, the
 collector API key and the administrator password do not change by themselves: remove
 `ADMIN_PASSWORD` after the first start and change the administrator's password in
 MyDBA after the first sign-in, and rotate the signing secret and the collector API key
@@ -326,41 +352,43 @@ What the AI features send to a provider, when an administrator sets one up, is i
 
 - **Two roles.** MyDBA has two roles. Members can read everything; only administrators
   can change the licence, users, servers, alert channels, AI and retention settings, and
-  the database enforces this (migrations 930 and 934), not only the interface. Users
-  who existed before this version are administrators after the upgrade: set each
-  person's role in **Settings → Team Members**.
+  the database enforces this (migrations 930 and 934), not only the interface. Existing users
+  retain their roles through the Better Auth upgrade. Manage roles in **Settings → Team Members**.
 - **Administrator changes need the web interface.** The AI features and AI assistants
   (MCP) act for the person signed in, but an administrator-only change cannot be made
   through them, even for an administrator: the database accepts it only from a session
   of the web interface (migration 932).
-- **Passwords** are at least 12 characters and are stored as bcrypt hashes.
-  Changing your own password needs your current one.
-- **Lockout.** After 10 failed sign-ins for an email address within the last 15
-  minutes, sign-in for that address is refused, even with the right password. The
-  count is per email address only: there is no limit per source address, and a
-  refused attempt counts too, so anyone who can reach the port and keeps trying an
-  address can keep that account locked for as long as they continue, the last
-  administrator's included. The protection against that is the rule in
-  [Inbound](#inbound): never expose the port, and put it behind access control of
-  your own. The same count applies to changing a password.
-- **Sessions** last 24 hours and are not renewed: after that you sign in again.
-  Disabling a user refuses their sessions at once and revokes their AI-assistant
-  tokens for good; enabling them again does not bring those sessions back.
-  **Changing or resetting a password ends that user's sessions and API tokens**: a
-  session signed in before the change is refused at its next request with
-  `Your session has ended. Sign in again.`, and their AI-assistant tokens are revoked.
-  A session signed in before you upgraded to this version stays valid until its 24
-  hours are up or the user's password is next changed, whichever comes first. If a
-  password may be known to someone else, set a new password: that ends that user's
-  sessions. To sign everyone out, start the container once with
-  `DBTUNER_ROTATE_JWT_SECRET=1`. MyDBA keeps at least one active administrator: the
-  last one cannot be disabled or deleted, and nobody can disable their own account.
-- **Locked out entirely?** With shell access to the container, run
-  `mydba-admin reset-password <email>`. It sets a new password (asked for without
-  echo, never on the command line), enables the account, clears its lockout and ends
-  the user's other sessions and API tokens.
-  Shell access to the container already gives access to the stats database's
-  credentials, so this grants nothing new.
+- **Passwords** use Better Auth. Choose 12–128 characters. Imported bcrypt credentials
+  are upgraded on successful password sign-in. Passwords of 72 bytes or more from an
+  older image require [console recovery](troubleshooting.md#locked-out).
+- **Sessions** last at most 12 hours. A host-only HttpOnly cookie identifies the
+  server-side session. MyDBA checks it on each protected request. Signing out ends
+  that device. Password changes, factor resets, recovery, account disablement,
+  role changes and identity link changes revoke sessions and MCP tokens for that user.
+  Already completed actions remain in effect. A directory-only suspension may take
+  until expiry to affect a browser and does not revoke MCP tokens. Disable the user
+  locally for immediate offboarding. To end all browser sessions on restart, set
+  `DBTUNER_ROTATE_JWT_SECRET=1` once and remove it.
+- **Authenticator apps** work offline. In Settings, open Authentication to enrol,
+  save your recovery codes privately and verify one code from your app. Using
+  a backup code ends existing sessions and requires a new authenticator in the
+  same browser. If you lose that browser, use console recovery.
+- **Company sign-in** uses one OpenID Connect provider. Register the exact HTTPS
+  callback `https://mydba.example.com/api/auth/callback/company` using your real
+  hostname. Set `PUBLIC_BASE_URL` to that origin. Allow the installation to reach
+  the issuer's discovery document, keys and token endpoint. These endpoints must
+  share its HTTPS origin. The client must support code flow, PKCE and client secret
+  in the token request body. Configure issuer, client ID and client secret in
+  Authentication, then link each pre-created member to the provider's exact
+  subject for this client. Email alone cannot link accounts. Test company login
+  as a linked administrator before requiring SSO. Changing issuer or client ID
+  clears links. Saving policy signs users out. A fresh login is required to change
+  settings after ten minutes.
+- **Factor policy** can cover administrators, everyone or voluntary enrolment.
+  MyDBA requires a local authenticator when enrolled or mandated, including after
+  company login. Company accounts and the MyDBA licensing account are independent.
+- **Recovery** uses `mydba-admin reset-password <email>` at the container console.
+  See [Locked out](troubleshooting.md#locked-out) before enabling SSO-only access.
 
 ## Database connections
 
@@ -386,8 +414,10 @@ that connects to the stats database:
 | Apply SQL submissions (`executor-api`) | Does not connect to the stats database | Does not connect to the stats database |
 | Scheduled jobs (`cron`) | Yes | Yes |
 | The servers file (`servers-file-sync`, and the start-up's first apply) | Yes | Yes |
+| The connection to mydba.dev (`licence-sync`) | Yes | Yes |
 | The web server (`nginx`) | Does not connect to the stats database | Does not connect to the stats database |
 | `mydba-admin` | Yes | Yes |
+| `installation-auth` | Yes | Yes |
 | `mydba-selfcheck` | Yes | Yes |
 | Monitoring the stats database itself (the self-monitoring server) | Yes, applied on every start that can create its monitoring login | **No** |
 

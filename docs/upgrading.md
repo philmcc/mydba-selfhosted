@@ -1,5 +1,48 @@
 # Upgrading
 
+## Check an existing offline licence before upgrading
+
+Version 1.6.0 uses a new signing key and accepts only the previously verified offline files from the old issuer. Check your file before migrating. Keep the current image, original
+licence and a tested database backup together. Keep the old installation running
+while you check the new image.
+
+Load the verified target image locally. Set `MYDBA_IMAGE` to that image,
+`INSTALLATION_ID` to [your installation ID](licensing.md#your-installation-id)
+and `LICENCE_FILE` to the path to your JSON file. This check runs without network
+access and does not start the application or touch the database.
+
+```bash manual
+docker run --rm --pull=never --network=none -i \
+  --entrypoint /usr/local/bin/dbtuner-license-tool "${MYDBA_IMAGE:?}" \
+  inspect --file /dev/stdin --installation-id "${INSTALLATION_ID:?}" < "${LICENCE_FILE:?}"
+```
+
+Check the state, plan and expiry. For `valid` or `expiring`, confirm the term
+covers the upgrade and your rollback window. For any other state or an unexpected
+plan, pause the upgrade. If the signature fails, request a replacement for the
+same installation and repeat the check before switching images. Keep the
+original licence for rollback. Avoid sharing the file or the command output
+publicly.
+
+## Moving to Better Auth
+
+Stop writes and take a complete backup including all schemas. Record the old image
+and deployment settings. Test restore and console access before upgrading. For a
+proxy, set `PUBLIC_BASE_URL` to the exact external HTTPS origin. Retire integrations
+that use `/api/rpc/login` or send browser bearer tokens.
+
+MyDBA checks normalized emails, profiles, roles, password formats and active
+administrators before migration. Resolve any IDs reported by `auth_import_conflicts`
+in an offline copy. Existing user IDs and permissions stay in place. All browser
+sessions end. Verify both a member and an administrator before reopening traffic.
+An older password of at least 72 bytes requires [recovery](troubleshooting.md#locked-out).
+Company login and MFA are optional until you configure them.
+
+If migration fails, keep the service offline. Restore the full pre-upgrade database
+and matching image together. Rotate the old signing key before restoring access.
+Reconcile disabled users and personal tokens with changes since the backup. Once
+new writes have occurred, restoring will lose them. Prefer a forward fix then.
+
 How to move a running MyDBA installation to a newer version, what happens while it
 upgrades, and how to go back if you need to.
 
@@ -9,7 +52,7 @@ upgrades, and how to go back if you need to.
   ([Backup and restore](backup-and-restore.md#steps)). An upgrade changes the stats
   database, and restoring that backup is the only way back to the version you are
   leaving ([Going back](#going-back)).
-- **The new image**, with its version: `ghcr.io/philmcc/mydba:1.5.4` for the version these guides
+- **The new image**, with its version: `ghcr.io/philmcc/mydba:1.6.0` for the version these guides
   ship with. Never use a tag without a version.
 - **The release notes** of every version between yours and the new one
   ([Release notes](release-notes.md)). They say what changes, and anything to do before
@@ -20,7 +63,7 @@ upgrades, and how to go back if you need to.
 
 ### The image name from 1.3.0
 
-From 1.3.0 the image is published under a new name: `ghcr.io/philmcc/mydba:1.5.4` (the name ends in
+From 1.3.0 the image is published under a new name: `ghcr.io/philmcc/mydba:1.6.0` (the name ends in
 `/mydba`). 1.2.0 and earlier stay under the old name, which ends in
 `/dbtuner-selfhosted`; nothing newer is published there. If your installation runs an
 image whose name ends in `/dbtuner-selfhosted`, change the whole reference to the new
@@ -29,6 +72,27 @@ they set `MYDBA_IMAGE` in `.env` (Docker Compose), the `image:` line or
 `image.reference` (Kubernetes) and the `Image` parameter (Amazon ECS) to the new image.
 Nothing else changes with the name: the stats database, your settings and your licence
 carry over as with any upgrade.
+
+### The daily call to mydba.dev
+
+Starting with 1.6.0, an installation makes one small call a day to mydba.dev
+after the upgrade, the first a few minutes after the new container starts. If you do
+not want it, set `MYDBA_REGISTRATION=off` in your settings BEFORE you upgrade (in `.env`
+for Docker Compose, the container environment on Kubernetes and Amazon ECS); set
+afterwards, it stops the call from the next start, but the first call may already have
+been made.
+
+- **Not connected:** the call carries only the installation ID (a random identifier),
+  its version, whether it is connected and a random secret that proves it is the same
+  installation.
+- **Connected** (only if an administrator connects it): the call fetches its licence
+  and carries the installation's ID and version, a token that identifies the
+  connection, and four counts (monitored servers, replicas, databases and users).
+
+Neither call ever carries host names, database names, queries, query text, metrics or
+anything read from the servers you monitor. An installation with an air-gapped licence
+makes no call on its own. If mydba.dev cannot be reached, collection carries on. See
+[The connection to mydba.dev](configuration.md#the-connection-to-mydbadev).
 
 ## Steps
 
@@ -44,7 +108,7 @@ The commands are for the Docker Compose install. Run them in the directory holdi
    `pre-upgrade.json`:
 
    ```bash doctest group=upgrade
-   MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.5.4 docker compose run --rm --no-deps -T mydba mydba-selfcheck --pre-upgrade > pre-upgrade.json
+   MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0 docker compose run --rm --no-deps -T mydba mydba-selfcheck --pre-upgrade > pre-upgrade.json
    jq '{safe_to_upgrade, pending_count, image_version, last_applied_migration}' pre-upgrade.json
    # expect: "safe_to_upgrade": true
    ```
@@ -59,7 +123,7 @@ The commands are for the Docker Compose install. Run them in the directory holdi
 
    Outside Docker Compose, see [Kubernetes and Amazon ECS](#kubernetes-and-amazon-ecs);
    on any machine with Docker, the same check is
-   `docker run --rm --env-file <file with the STATS_DB_ settings> ghcr.io/philmcc/mydba:1.5.4 mydba-selfcheck --pre-upgrade`.
+   `docker run --rm --env-file <file with the STATS_DB_ settings> ghcr.io/philmcc/mydba:1.6.0 mydba-selfcheck --pre-upgrade`.
    It needs a network from which the stats database can be reached: when the database
    is reached through a Docker network, add `--network <that network>`, or it reports
    the database as unreachable. `docker run --env-file` reads each value literally, so a
@@ -69,7 +133,7 @@ The commands are for the Docker Compose install. Run them in the directory holdi
    as `.env.bak`, which still names the version you are leaving:
 
    ```bash doctest group=upgrade
-   sed -i.bak 's|^MYDBA_IMAGE=.*|MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.5.4|' .env
+   sed -i.bak 's|^MYDBA_IMAGE=.*|MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0|' .env
    grep '^MYDBA_IMAGE=' .env
    # expect: MYDBA_IMAGE=
    ```
@@ -218,7 +282,7 @@ upgrade.
 
    ```bash doctest group=k8s-upgrade
    kubectl -n "$MYDBA_NAMESPACE" get deployment mydba -o json \
-     | jq --arg image 'ghcr.io/philmcc/mydba:1.5.4' '{apiVersion: "v1", kind: "Pod", metadata: {name: "mydba-pre-upgrade"}, spec: {restartPolicy: "Never", containers: [{name: "pre-upgrade", image: $image, imagePullPolicy: "IfNotPresent", command: ["sleep", "600"], envFrom: (.spec.template.spec.containers[0].envFrom // []), env: (.spec.template.spec.containers[0].env // [])}]}}' \
+     | jq --arg image 'ghcr.io/philmcc/mydba:1.6.0' '{apiVersion: "v1", kind: "Pod", metadata: {name: "mydba-pre-upgrade"}, spec: {restartPolicy: "Never", containers: [{name: "pre-upgrade", image: $image, imagePullPolicy: "IfNotPresent", command: ["sleep", "600"], envFrom: (.spec.template.spec.containers[0].envFrom // []), env: (.spec.template.spec.containers[0].env // [])}]}}' \
      | kubectl -n "$MYDBA_NAMESPACE" apply -f -
    kubectl -n "$MYDBA_NAMESPACE" wait --for=condition=Ready pod/mydba-pre-upgrade --timeout=300s
    kubectl -n "$MYDBA_NAMESPACE" exec mydba-pre-upgrade -- mydba-selfcheck --pre-upgrade > pre-upgrade.json
@@ -276,7 +340,7 @@ These commands have not been run: they need an AWS account.
    STATS_DB_PASSWORD="$(aws secretsmanager get-secret-value --secret-id mydba/stats-db-password --query SecretString --output text)"
    export STATS_DB_PASSWORD
    docker run --rm -e STATS_DB_HOST -e STATS_DB_PORT -e STATS_DB_NAME -e STATS_DB_USER -e STATS_DB_PASSWORD -e STATS_DB_SSLMODE \
-       ghcr.io/philmcc/mydba:1.5.4 mydba-selfcheck --pre-upgrade > pre-upgrade.json
+       ghcr.io/philmcc/mydba:1.6.0 mydba-selfcheck --pre-upgrade > pre-upgrade.json
    jq '{safe_to_upgrade, pending_count, image_version, last_applied_migration}' pre-upgrade.json
    ```
 
