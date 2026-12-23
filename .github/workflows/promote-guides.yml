@@ -1,0 +1,41 @@
+name: Promote released installation guides
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: public-install-guides
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'philmcc/mydba-selfhosted' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Merge only a newer release built from the current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'echo "{\"event\":\"guide_promotion_failed\",\"fix_suggestion\":\"Check tag, version and parent against main before retrying.\"}"' ERR
+          echo '{"event":"guide_promotion_started"}'
+          repository="repos/$GITHUB_REPOSITORY"
+          read_version() {
+            gh api "$repository/contents/VERSION?ref=$1" --jq .content | base64 --decode
+          }
+          release_version="$(read_version "$GITHUB_SHA")"
+          [[ "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF_NAME" == "v$release_version" ]]
+          current_commit="$(gh api "$repository/commits/main" --jq .sha)"
+          if [[ "$current_commit" != "$GITHUB_SHA" ]]; then
+            [[ "$(gh api "$repository/commits/$GITHUB_SHA" --jq '.parents | map(.sha) | join(",")')" == "$current_commit" ]]
+            previous_version="$(read_version "$current_commit")"
+            [[ "$previous_version" != "$release_version" ]]
+            [[ "$(printf '%s\n' "$previous_version" "$release_version" | sort -V | tail -1)" == "$release_version" ]]
+            gh api -X POST "$repository/merges" -f base=main -f head="$GITHUB_SHA" --silent
+          fi
+          [[ "$(read_version main)" == "$release_version" ]]
+          echo '{"event":"guide_promotion_completed"}'
