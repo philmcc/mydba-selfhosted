@@ -6,7 +6,7 @@ holds this file, `docs/` and `deploy/`.
 
 ## What you are installing
 
-MyDBA monitors PostgreSQL servers and runs as one Docker container with a web interface on port 8080. It keeps everything it stores in a PostgreSQL database of its own, the stats database, which you point it at and which must hold nothing else. It starts without a licence, collecting nothing until the human pastes one in Settings → License (a free licence for one server comes from https://mydba.dev/self-hosted/licence).
+MyDBA monitors PostgreSQL servers and runs as one Docker container with a web interface on port 8080. It keeps everything it stores in a PostgreSQL database of its own, the stats database, which you point it at and which must hold nothing else. It starts without a licence and then monitors one database on one server; to monitor more, the human connects the installation to a mydba.dev account or pastes a licence in Settings → License.
 
 ## Ask the human these four questions, and no others
 
@@ -18,7 +18,9 @@ MyDBA monitors PostgreSQL servers and runs as one Docker container with a web in
 4. Where should the secrets be kept (the stats database password and the first
    administrator's password)?
 
-Do not ask for a licence. MyDBA installs and starts without one; the human gets a licence afterwards (a free one for one server at https://mydba.dev/self-hosted/licence) and pastes it in Settings → License. Until then nothing is collected, and `mydba-selfcheck` warns about it while still reporting `"healthy": true`.
+Before first start, explain the daily registration call in docs/configuration.md. Set MYDBA_REGISTRATION=off in the container environment for an unconnected installation that must remain offline. For Unlimited air-gapped deployments follow https://mydba.dev/docs/air-gapped before startup. Never share connection codes or tokens.
+
+Do not ask for a licence. MyDBA installs and starts without one. The administrator can connect after installation in Settings → License. Free covers all databases on one primary. Until then one database on one server is collected, and `mydba-selfcheck` reports the `licence` check as `ok`.
 
 Take what follows from the answers, without asking again:
 
@@ -537,9 +539,9 @@ Installation ID:    <mydba-selfcheck | jq -r .installation_id>
 Image version:      <mydba-selfcheck | jq -r .image_version>
 
 Next step: Sign in, add your first server: docs/first-steps.md
-Then install a licence: nothing is collected until one is pasted in Settings → License.
+Without a licence one database on one server is collected; install one in Settings → License to monitor more.
 To keep servers in a file in Git instead of adding them by hand: docs/servers-file.md
-A free licence for one server: https://mydba.dev/self-hosted/licence (docs/licensing.md)
+Connect for Free in Settings → License → Connect to mydba.dev (docs/licensing.md).
 After signing in, remove the administrator password from where it is stored
 (docs/install-docker-compose.md step 4, docs/install-kubernetes.md step 6, or
 docs/install-ecs.md step 5): MyDBA keeps it in the stats database.
@@ -565,7 +567,7 @@ servers file (`MYDBA_SERVERS_FILE` is set): both refuse. Follow the steps under
 "For your AI assistant" in docs/servers-file.md: append an entry to the file, reference
 the password as `${NAME}` or a `password_file` (never write it), run
 `mydba-admin servers check --json`, redeploy, then read the `servers_file` check of
-`mydba-selfcheck`. Nothing is collected until a licence is installed.
+`mydba-selfcheck`. Without a licence one database on one server is collected.
 
 ## If something fails
 

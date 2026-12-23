@@ -52,11 +52,17 @@ Before you start, know the limits this installation has:
 - **Never expose MyDBA to the internet.** The Service is `ClusterIP`: reach MyDBA
   with `kubectl port-forward`, or through an Ingress with TLS that only your
   network can reach.
-- **MyDBA collects nothing until a licence is installed.** Without one the dashboard
-  works and you can add one server. A free licence for one server comes from
-  <https://mydba.dev/self-hosted/licence> and is renewed yearly at no cost; a paid
-  licence covers more. A licence is a signed file checked offline: MyDBA never contacts
-  us and sends no usage data ([Licensing](licensing.md#without-a-licence)).
+- **Without a licence MyDBA monitors one database on one server.** The dashboard
+  works and collection starts; an invalid licence collects nothing. On an image with connected licensing, open **Settings → License** and
+  [connect your installation](licensing.md#connecting-to-mydbadev) to monitor all databases on one server for free.
+  To monitor additional servers, connect a licence that covers them. A licence is a signed file checked offline. Nothing read from your
+  databases is sent to mydba.dev: an installation that is not connected makes one small
+  call a day carrying its installation ID, version, whether it is connected and a random
+  secret (`MYDBA_REGISTRATION=off` switches it off), and a connected one fetches its
+  licence once a day, carrying its installation ID and version, a token that identifies
+  the connection, and four counts (monitored servers, replicas, databases and users);
+  never host names, database names, queries, query text or metrics
+  ([Configuration](configuration.md#the-connection-to-mydbadev)).
 - **AI works only with your own provider key**, entered in Settings, AI
   ([AI](ai.md#setting-it-up)).
 
@@ -199,7 +205,7 @@ kubectl -n "$MYDBA_NAMESPACE" rollout restart deployment/mydba
    chmod 600 my-values.yaml
    cat > my-values.yaml <<'VALUES'
    image:
-     reference: ghcr.io/philmcc/mydba:1.5.4
+     reference: ghcr.io/philmcc/mydba:1.6.0
    statsDatabase:
      host: change-me-stats-database-host
      port: 5432
@@ -263,8 +269,8 @@ kubectl -n "$MYDBA_NAMESPACE" exec deploy/mydba -- mydba-selfcheck | jq '{health
 container, the web interface and the collector all answered. `not_ok` lists any
 check that is not `ok`, with what to do; in the first minutes after a start a
 program that is still starting shows there as a `warning`, which does not make
-MyDBA unhealthy; so does the `licence` check's warning until a licence is installed,
-because nothing is collected yet ([Without a licence](licensing.md#without-a-licence)).
+MyDBA unhealthy. Without a licence the `licence` check is `ok` and says
+`no licence: one database on one server` ([Without a licence](licensing.md#without-a-licence)).
 `installation_id` is
 this installation's ID: a paid licence is issued for it
 ([Your installation ID](licensing.md#your-installation-id)).

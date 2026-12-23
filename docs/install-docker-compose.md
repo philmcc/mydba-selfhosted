@@ -25,11 +25,16 @@ Before you start, know the limits this installation has:
 - **The stats database holds nothing else.**
 - **Never expose MyDBA's port to the internet.** The Compose file publishes it on
   127.0.0.1 only; reach it through a TLS reverse proxy or an SSH tunnel.
-- **MyDBA collects nothing until a licence is installed.** Without one the dashboard
-  works and you can add one server. A free licence for one server comes from
-  <https://mydba.dev/self-hosted/licence> and is renewed yearly at no cost; a paid
-  licence covers more. A licence is a signed file checked offline: MyDBA never contacts
-  us and sends no usage data ([Licensing](licensing.md#without-a-licence)).
+- **Without a licence MyDBA monitors one database on one server.** On an image with connected licensing, open **Settings → License** and
+  [connect your installation](licensing.md#connecting-to-mydbadev) to monitor all databases on one server for free.
+  To monitor additional servers, connect a licence that covers them. A licence is a signed file checked offline. Nothing read from your
+  databases is sent to mydba.dev: an installation that is not connected makes one small
+  call a day carrying its installation ID, version, whether it is connected and a random
+  secret (`MYDBA_REGISTRATION=off` switches it off), and a connected one fetches its
+  licence once a day, carrying its installation ID and version, a token that identifies
+  the connection, and four counts (monitored servers, replicas, databases and users);
+  never host names, database names, queries, query text or metrics
+  ([Configuration](configuration.md#the-connection-to-mydbadev)).
 - **AI works only with your own provider key**, entered in Settings, AI
   ([AI](ai.md#setting-it-up)).
 
@@ -105,8 +110,8 @@ docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id, im
 container, the web interface and the collector all answered. `not_ok` lists any check
 that is not `ok`, with what to do: a `warning` there (for example a licence that covers
 fewer servers than are configured, or a failing scheduled job) leaves MyDBA healthy, so
-read it even when `healthy` is `true`. Until a licence is installed the `licence` check
-is such a warning: nothing is collected yet ([Without a licence](licensing.md#without-a-licence)).
+read it even when `healthy` is `true`. With no licence installed the `licence` check is
+`ok`: one database on one server is collected ([Without a licence](licensing.md#without-a-licence)).
 `installation_id` is
 this installation's ID: a paid licence is issued for it
 ([Your installation ID](licensing.md#your-installation-id)). The container also
@@ -176,7 +181,7 @@ install with the steps above instead.
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.5.4' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
@@ -186,11 +191,14 @@ docker compose exec -T mydba mydba-selfcheck | jq '{healthy, installation_id}'
 # expect: "healthy": true
 ```
 
-Open <http://127.0.0.1:8080> and sign in as `admin@example.com` with the password
-`change-me-trial-password`, then change it in Settings. Add a server of your own
-([First steps](first-steps.md#add-your-first-server)), then paste a licence in
-**Settings → License**: nothing is collected until one is installed, and a free licence
-for one server comes from <https://mydba.dev/self-hosted/licence>.
+Open <http://127.0.0.1:8080> and sign in as `admin@example.com` with the `ADMIN_PASSWORD` you set
+(default `change-me-trial-password`). Change the default immediately in Settings.
+[Add a server](first-steps.md#add-your-first-server). The trial monitors one database on one server.
+
+For connected activation, open **Settings → License → Connect to mydba.dev**.
+Follow the link, sign in by email, create or select your organisation and approve the matching installation.
+Return to **Settings → License** and check the account, plan and last successful check.
+If the Connect button is missing, check that your image supports [connected licensing](licensing.md).
 
 When you have finished, remove the trial and everything it stored:
 

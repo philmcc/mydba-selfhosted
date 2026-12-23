@@ -9,7 +9,7 @@
 image:
   # Required: the full image reference including its version (a tag that is not
   # "latest", or a digest).
-  reference: "ghcr.io/philmcc/mydba:1.5.4"
+  reference: "ghcr.io/philmcc/mydba:1.6.0"
 
 # Names of Secrets (type kubernetes.io/dockerconfigjson) for pulling the image
 # from a private registry.
@@ -63,8 +63,7 @@ organizationName: ""
 licence:
   # A Secret holding your licence file under the key license.json. Mounted at
   # /etc/mydba/license.json (LICENSE_FILE). Empty: the licence installed in
-  # Settings, License, or, with none, nothing is collected (a free licence for one
-  # server: https://mydba.dev/self-hosted/licence).
+  # Settings → License. Without a licence one database on one server is monitored.
   existingSecret: ""
 
 # The servers and databases MyDBA monitors, kept in a file instead of added in the

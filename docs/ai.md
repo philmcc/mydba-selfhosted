@@ -82,7 +82,7 @@ follows the setup to a new address.
 | `AI service is not running. Check the MyDBA container log.` | The AI service stopped or could not start, for example because the stats database's `pg_hba.conf` refuses the `ai_service` login. Fix the cause, then restart the container. |
 | `The AI request took too long. Try again.` | No answer within the time limit. |
 | `MyDBA could not check your session. Try again in a moment.` | The stats database could not be asked whether you are still allowed in. You stay signed in. |
-| `Your session has ended. Sign in again.` (`session_rejected`) | Your session is over: it is more than 24 hours old, your account was disabled, or your password was changed or reset. Sign in again. |
+| `Your session has ended. Sign in again.` (`session_rejected`) | Your session is at least 12 hours old, your account was disabled, or your password was changed or reset. Sign in again. |
 
 ## What is sent to the provider
 
@@ -109,7 +109,10 @@ without a key is sent the placeholder `not-needed`), and the model name.
 - The passwords MyDBA stores to connect to the servers you monitor. MyDBA does not put
   them into any request to the provider.
 - Your AI key, to anyone but the provider it belongs to.
-- Anything to us: MyDBA does not contact us for AI or for anything else.
+- Anything to us for AI: no prompt, answer or AI setting is ever sent to mydba.dev.
+  The only calls MyDBA makes to mydba.dev are the small registration and licence calls
+  described in [Configuration](configuration.md#the-connection-to-mydbadev), which
+  carry nothing from your databases.
 
 **What can carry a secret.** Query text with literal values, query samples, PostgreSQL
 log lines and pg_cron job commands are sent as MyDBA collected them; nothing scrubs

@@ -3,6 +3,8 @@
 What to do after MyDBA has started: sign in, add the first server to monitor, invite
 the people who will use it, and set up alerts and how long history is kept.
 
+After sign-in, [connect Claude Code or Codex](ai-assistant.md) to try a morning briefing, weekly review or Phantom Incident investigation. You can preview examples before history accumulates.
+
 ## Sign in
 
 Open MyDBA's address in a browser (with the Docker Compose install, <http://127.0.0.1:8080>
@@ -11,17 +13,31 @@ and `ADMIN_PASSWORD` the container was first started with.
 
 Then:
 
-1. Open the user menu and choose **Change my password**. Passwords are at least 12
-   characters.
+1. Change the temporary password when prompted and sign in again. Use 12–128
+   characters. Set up an authenticator in [Authentication](security.md#users-and-sessions).
 2. Remove `ADMIN_PASSWORD` from the container's settings. It is read only on the first
    start, while no user exists; a restart never resets a password
    ([Configuration](configuration.md#first-start-only)).
 
-Until a server has been added, the Dashboard shows **Welcome to MyDBA** with two buttons,
-**Add your first server** and **Paste your licence**, and, while no licence is installed,
-a **Get a free licence** link. MyDBA collects nothing until a licence is installed, so
-the order is: add your server, then paste the licence
-([Without a licence](licensing.md#without-a-licence)).
+Until a server has been added, the Dashboard shows **Welcome to MyDBA**. With no licence
+installed it asks for one server and the database to monitor on it, with an **Add your
+server** button: without a licence MyDBA monitors one database on one server
+([Without a licence](licensing.md#without-a-licence)). Its
+**Connect to mydba.dev or install a licence** button opens **Settings → License**. With a
+licence installed the buttons are **Add your first server** and **Paste your licence**.
+
+You can start without a licence and decide later. To monitor more than one database,
+an administrator connects the installation to a mydba.dev account:
+
+1. On **Settings → License**, press **Connect to mydba.dev**.
+2. Open the link, sign in by email and create or select your organisation.
+3. Select **Review connection**, check the installation ID and choose **Approve connection**.
+4. Return to **Settings → License**. Check for **Active** and the expected account and plan.
+
+The steps, and what the installation sends once connected, are in
+[Connecting to mydba.dev](licensing.md#connecting-to-mydbadev). An installation that
+cannot reach mydba.dev installs a licence file instead
+([Getting a licence](licensing.md#getting-a-licence)).
 
 ## Add your first server
 
@@ -86,10 +102,9 @@ sidebar and then **Add Connection**.
 4. Choose **Add Connection**.
 
 With no licence installed you can add one server; the dialog shows
-`1 server can be added — collection is off until you install a licence`. Your stats
-database, listed as **MyDBA stats database**, does not count. A free licence
-(<https://mydba.dev/self-hosted/licence>) covers that one server; what more servers need
-is in [Licensing](licensing.md#getting-a-licence).
+`1 server can be added — without a licence one database on it is monitored`. Your stats
+database, listed as **MyDBA stats database**, does not count. What more servers need is in
+[Licensing](licensing.md#getting-a-licence).
 
 ### Other databases on the same server
 
@@ -113,12 +128,12 @@ can leave the step with every database on **Not now**.
 
 ## What you will see and when
 
-With a licence installed, after **Add Connection** the dialog says
-`Waiting for first data` and `MyDBA will start collecting within a minute.` On the image
+After **Add Connection** the dialog says
+`Monitoring connection saved` and `Close this window and check Monitoring Targets in about a minute.` On the image
 this guide was checked against, the first data for a new server was stored 11 seconds
-after it was added. With no licence it says the connection is saved but MyDBA is not
-collecting; collection starts within about a minute of the licence being pasted, with
-nothing else to do.
+after it was added. With no licence this is the same for your one database. If the
+licence is not valid, the dialog says the connection is saved but MyDBA is not
+collecting.
 
 - **Within minutes:** the Dashboard lists the server with its health grade, and the
   pages under **Investigate** and **Database Health** show it once you choose it in the
@@ -169,10 +184,10 @@ characters, choose a **Role**, then choose **Create member**.
 - An **Administrator** manages the installation; a **Member** sees every page and the
   current settings, but not the controls that change the licence, users, servers, alert
   channels, AI or retention settings: only administrators see those.
-  An administrator can change a user's role on their row. Users who existed before you
-  upgraded to this version are administrators.
-- MyDBA does not send email, so give the person their initial password yourself and ask
-  them to change it with **Change my password**.
+  An administrator can change a user's role on their row. Existing users retain their roles
+  during the Better Auth upgrade.
+- MyDBA does not send email, so give the person their initial password yourself. They
+  must change it at first login.
 - Changing or resetting a password ends that user's sessions and API tokens: they sign
   in again with the new password.
 - **Disable** on a member's row stops them signing in. MyDBA always keeps at least one

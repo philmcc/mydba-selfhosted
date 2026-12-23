@@ -119,9 +119,12 @@ another host.
   all on the servers you monitor beyond what you choose to install
   (`pg_stat_statements` gives query statistics).
 - **No internet access.** MyDBA runs on a network with no route out. It connects
-  only to your stats database, the servers you monitor, and the alert channels, AI
-  provider and AWS APIs you set up yourself.
-- **No inbound connection from MyDBA's makers**, and nothing sent to them. There is
-  no usage reporting and no licence server: a licence is a file you install.
+  only to your stats database, the servers you monitor, the alert channels, AI
+  provider and AWS APIs you set up yourself, and once a day to mydba.dev (which it
+  can do without: if mydba.dev cannot be reached, collection carries on;
+  `MYDBA_REGISTRATION=off` stops the call, and an air-gapped licence makes no call on
+  its own; see [Configuration](configuration.md#the-connection-to-mydbadev)).
+- **No inbound connection from MyDBA's makers.** Nothing read from your databases is
+  sent to them, and a licence is a file MyDBA checks offline.
 - **No superuser** on the stats database or on the servers you monitor.
 - **No TimescaleDB.**

@@ -20,9 +20,9 @@ On Kubernetes run `kubectl -n <namespace> exec deploy/<name> -- mydba-selfcheck`
 Amazon ECS see [Check it worked](install-ecs.md#check-it-worked). Each check is `ok`,
 `warning` or `failed`, with a sentence in `detail`:
 
-`healthy` stays `true` when a check only warns, and **no licence installed is a warning**:
-nothing is collected, but `healthy` is still `true` (an installation upgraded from a
-release candidate that ran without a licence is in this state until a licence is pasted).
+`healthy` stays `true` when a check only warns. **No licence installed is `ok`**: one
+database on one server is collected; an expired licence is a warning, with the same
+allowance.
 If you alert on the self-check, alert on the `licence` check's `status` (anything but
 `ok`), or on `.licence.state` (anything but `valid`, `expiring` or `grace`), not only on
 `healthy: false`.
@@ -35,11 +35,12 @@ If you alert on the self-check, alert on the `licence` check's `status` (anythin
 | `services_running` | A program inside the container is stopped (`failed`), or still starting (`warning`, normal in the first three minutes after the container starts). Once the container has run for three minutes, a program that restarted less than a minute ago also counts as `failed` ("probably restarting repeatedly"), including one you restarted yourself. | Read the container log. If it stays failed for more than a minute, restart the container. |
 | `web_responding` | The web interface did not answer on its own port inside the container. | Read the container log; check `PORT`, and `TLS_CERT_FILE`/`TLS_KEY_FILE` if set. |
 | `collector_reporting` | The built-in collector has not reported for more than 5 minutes (`failed`), or not yet since the container started (`warning`). | Read the container log for the collector; restart the container if it stays failed. |
-| `licence` | The licence is expired or not valid, so collection is stopped (`failed`); or no licence is installed, so nothing is collected, or it expires soon, is in its grace period, or more servers are configured than it covers (`warning`). | Get a free licence at <https://mydba.dev/self-hosted/licence>, or contact us at support@mydba.dev for a paid licence or a renewal ([Licensing](licensing.md#getting-a-licence)). |
+| `licence` | The licence is not valid, so collection is stopped, or the collector has not recorded a licence state yet (`failed`); or it has expired, so one database on one server is collected, or it expires soon, is in its grace period, or more servers are configured than it covers (`warning`). No licence installed is `ok`: one database on one server is collected. | Connect in Settings → License for Free or manage your plan in account billing. For an offline installation, obtain a signed air-gapped file ([Licensing](licensing.md#getting-a-licence)). |
 | `retention` | A history table has failed clean-up three or more times in a row, so its old rows are not being removed (`warning`). | Read the `last_error` the detail points to and the container log ([Disk space](#disk-space)). |
 | `scheduled_jobs` | Some scheduled job runs in the last hour failed (`warning`); the detail names the jobs. | Read their output in `/var/log/dbtuner/cron.log` ([Scheduled jobs](#scheduled-jobs)). |
 | `executor_runner` | The built-in SQL runner has not reported within the expected time, is not configured on this start, or has not reported yet since the container started (`warning`, never `failed`: monitoring carries on, only approved changes wait). | Read the detail, then `supervisorctl status executor` and the container log (search for `executor_runner_not_configured`). Approved changes are applied again once it reports ([Security: the built-in SQL runner](security.md#what-the-built-in-sql-runner-can-do)). |
-| `servers_file` | Only with `MYDBA_SERVERS_FILE`: the last change to the servers file was not applied (`failed`; the detail names the first problem, and the configuration applied before stays in effect), servers in the file are waiting for a licence or over the licence's limit, or the file has not been applied yet (`warning`). Without the setting it is `ok`: "Not used: servers are managed in the web interface." | Run `mydba-admin servers check` ([Checking a servers file](#checking-a-servers-file)), fix the file and redeploy; for held servers, install a licence in **Settings → License**. |
+| `mydba_connection` | The installation is connected to a mydba.dev account and its licence check has been failing for 3 days or more, or its last successful check is more than 3 days old (`warning`, never `failed`: monitoring continues with the licence it has). Not connected, a new connection whose first check is still due, and a check failing for less than 3 days are `ok`. | See [mydba.dev cannot be reached](#mydbadev-cannot-be-reached). |
+| `servers_file` | Only with `MYDBA_SERVERS_FILE`: the last change to the servers file was not applied (`failed`; the detail names the first problem, and the configuration applied before stays in effect), servers in the file are waiting for a licence, over the licence's limit or beyond the one server collected without a licence, or the file has not been applied yet (`warning`). Without the setting it is `ok`: "Not used: servers are managed in the web interface." | Run `mydba-admin servers check` ([Checking a servers file](#checking-a-servers-file)), fix the file and redeploy; for held servers, connect to mydba.dev or install a licence in **Settings → License**. |
 
 **Health endpoints.** For a load balancer or an orchestrator: `/healthz` answers HTTP
 200 only when the web server, the API and the stats database all answer; `/livez` is
@@ -81,6 +82,15 @@ TLS_KEY_FILE is set to '<path>' but that path is not readable inside the contain
 ```text
 this is a first boot and there is no admin user yet, so ADMIN_EMAIL and ADMIN_PASSWORD are required. Set both, start once, then remove them — they are only read when no user exists.
 ADMIN_PASSWORD must be at least 12 characters.
+```
+
+**Reinstalling after removing a previous installation.** If you requested role adoption
+and see this message, check that the same installer owns the marked, unused login.
+Do not drop the role or remove dependencies to force the upgrade. Use a separate
+PostgreSQL server if another installation still needs that role.
+
+```text
+cannot reclaim mydba_auth. Verify the installer, role marker, memberships, sessions and dependencies. Use a separate server for another installation.
 ```
 
 **MyDBA's roles already exist on the server.** On a first start (the stats database is
@@ -251,6 +261,25 @@ could not give role mydba_servers_file (the servers-file sync's login, migration
 could not write <file>, so <path> cannot be applied. Check that <directory> is writable inside the container (it is in an unmodified image).
 ```
 
+### Authentication startup
+
+If account validation fails, check the administrator email, password byte length
+and logged user IDs before retrying. If the migration has started, keep the
+application offline. Check the stats role's permissions and the private runtime
+directory. Follow [Upgrading](upgrading.md) before rolling back.
+
+```text
+Account preflight failed. Check existing profiles or supply a valid ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters and fewer than 72 bytes) on first start.
+cannot check authentication cutover
+Better Auth import failed. Restore the pre-upgrade backup before reverting the image.
+cannot generate auth service password
+cannot load Better Auth secret
+invalid authentication service secrets
+cannot configure auth role
+cannot record the MyDBA auth role marker
+cannot prepare the authentication runtime file <target>
+```
+
 ## Two containers on one stats database
 
 Run one MyDBA container per stats database. Two containers on one stats database are
@@ -268,8 +297,9 @@ If a second one was started anyway, these are the signs and the way back:
 If one person cannot sign in, another administrator can set a new password for them on
 **Settings → Team Members** with **Reset password**. If nobody can sign in, set a new
 password from inside the running container with `mydba-admin reset-password`, giving the
-user's email address. It asks for the new password twice (at least 12 characters),
-enables the account if it was disabled and clears any sign-in lockout.
+user's email address. Enter a temporary password twice (12–128 characters).
+Add `--enable` only when intentionally restoring a disabled account. Add
+`--reset-factor` for a lost authenticator. This requires fresh enrolment.
 
 Docker Compose, in the directory holding `compose.yml`:
 
@@ -285,22 +315,31 @@ kubectl -n <namespace> exec -it deploy/<name> -- mydba-admin reset-password admi
 
 Amazon ECS: see [Recovering a password](install-ecs.md#recovering-a-password).
 
-On success it prints
-`Password changed for <email>. The account is enabled. Sign in at your MyDBA address.`
-and `Other sessions and API tokens for this user have been ended.`, and, if the account
-had been disabled, `The account had been disabled; it is enabled again.`
-Otherwise it prints one of these and changes nothing:
+Look for `console_recovery_completed` and the following message.
+
+`Sign in once within 15 minutes and change the password. Prior sessions and personal tokens were revoked.`
+
+If the command or confirmation was incorrect, retry after checking these messages.
 
 ```text
-No MyDBA user has the email address <email>. Users on this installation: <emails>.
+Usage: mydba-admin reset-password <email> [--enable] [--reset-factor]
 The two passwords do not match.
-The new password must be at least 12 characters.
-Could not reach the stats database. Check that the MyDBA container is running normally (docker logs).
-The password was not changed: the stats database refused the change (<code>). Check that the container finished starting (docker logs).
-Usage: mydba-admin reset-password <email>
 ```
 
+Choose console recovery
+on the sign-in page if company login is required. Complete the factor check,
+repair company sign-in if needed and change the temporary password. If interrupted,
+repeat the console command. On `console_recovery_failed`, check the email address,
+account status, password length and database connectivity.
+
 ## Checking a servers file
+
+If the check cannot open the stats database, verify that the application has
+finished starting and review the container logs before retrying.
+
+```text
+Could not reach the stats database. Check that the MyDBA container is running normally (docker logs).
+```
 
 Before you deploy a servers file, check it from inside the running container. It reads
 `MYDBA_SERVERS_FILE` when you give no file, validates it, and dry-runs it against the
@@ -319,7 +358,7 @@ its `${VARIABLE}` references name (here from your `.env` file), or the check rep
 as missing:
 
 ```bash manual
-docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.5.4 \
+docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.6.0 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -348,8 +387,8 @@ New data normally appears within a minute of adding a server.
    causes are a firewall or security group between the container and the server, a
    wrong password, a `pg_hba.conf` rule that does not admit the container's address, or
    an **SSL Mode** the server does not accept.
-2. Check that a licence is installed and collection is not stopped by it: with no
-   licence nothing is collected ([Without a licence](licensing.md#without-a-licence)).
+2. Check that collection is not stopped by the licence: with no licence only one
+   database on one server is collected ([Without a licence](licensing.md#without-a-licence)).
    See `mydba-selfcheck`'s `licence`
    and `collector_reporting` checks ([Start here](#start-here-mydba-selfcheck)), and
    **Settings → License**, which lists any server
@@ -359,6 +398,27 @@ New data normally appears within a minute of adding a server.
 
 A server that stops answering is marked offline. It is never archived or removed, and it
 returns to active with its next successful collection.
+
+## mydba.dev cannot be reached
+
+A connected installation checks its licence with mydba.dev once a day. When a check
+fails, **Settings → License** shows `Last check failed:` with the reason, and MyDBA tries
+again within the hour. Monitoring continues with the licence the installation already
+has. After 3 days without a successful check, a banner says since when mydba.dev has
+not been reachable, and `mydba-selfcheck` reports the `mydba_connection` check as a
+warning.
+
+1. Check that the container can open an HTTPS connection to `api.mydba.dev` on port 443
+   ([Security: outbound connections](security.md#outbound-connections)). Behind a proxy, set
+   `HTTPS_PROXY` ([Using a proxy](security.md#using-a-proxy)).
+2. Read the container log for `licence-sync` lines; they name the failure without the
+   installation's secret.
+3. Press **Check now** on **Settings → License** to try again at once.
+
+If pressing **Connect to mydba.dev** ends with `MyDBA could not reach mydba.dev to start the connection.`,
+the same steps apply; press **Connect to mydba.dev** again once the network allows it. If
+the page says mydba.dev refused this installation, contact us at support@mydba.dev and
+quote your installation ID.
 
 ## The AI assistant endpoint does not answer
 
