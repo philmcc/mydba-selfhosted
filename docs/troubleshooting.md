@@ -35,7 +35,7 @@ If you alert on the self-check, alert on the `licence` check's `status` (anythin
 | `services_running` | A program inside the container is stopped (`failed`), or still starting (`warning`, normal in the first three minutes after the container starts). Once the container has run for three minutes, a program that restarted less than a minute ago also counts as `failed` ("probably restarting repeatedly"), including one you restarted yourself. | Read the container log. If it stays failed for more than a minute, restart the container. |
 | `web_responding` | The web interface did not answer on its own port inside the container. | Read the container log; check `PORT`, and `TLS_CERT_FILE`/`TLS_KEY_FILE` if set. |
 | `collector_reporting` | The built-in collector has not reported for more than 5 minutes (`failed`), or not yet since the container started (`warning`). | Read the container log for the collector; restart the container if it stays failed. |
-| `licence` | The licence is not valid, so collection is stopped, or the collector has not recorded a licence state yet (`failed`); or it has expired, so one database on one server is collected, or it expires soon, is in its grace period, or more servers are configured than it covers (`warning`). No licence installed is `ok`: one database on one server is collected. | Connect in Settings → License for Free or manage your plan in account billing. For an offline installation, obtain a signed air-gapped file ([Licensing](licensing.md#getting-a-licence)). |
+| `licence` | The licence is not valid, so collection is stopped, or the collector has not recorded a licence state yet (`failed`); or it has expired, so one database on one server is collected, or it expires soon, is in its grace period, or more servers are configured than it covers (`warning`). No licence installed is `ok`: one database on one server is collected. | Connect in **Settings → License** for Free or manage your plan in account billing. For an offline installation, obtain a signed air-gapped file ([Licensing](licensing.md#getting-a-licence)). |
 | `retention` | A history table has failed clean-up three or more times in a row, so its old rows are not being removed (`warning`). | Read the `last_error` the detail points to and the container log ([Disk space](#disk-space)). |
 | `scheduled_jobs` | Some scheduled job runs in the last hour failed (`warning`); the detail names the jobs. | Read their output in `/var/log/dbtuner/cron.log` ([Scheduled jobs](#scheduled-jobs)). |
 | `executor_runner` | The built-in SQL runner has not reported within the expected time, is not configured on this start, or has not reported yet since the container started (`warning`, never `failed`: monitoring carries on, only approved changes wait). | Read the detail, then `supervisorctl status executor` and the container log (search for `executor_runner_not_configured`). Approved changes are applied again once it reports ([Security: the built-in SQL runner](security.md#what-the-built-in-sql-runner-can-do)). |
@@ -358,7 +358,7 @@ its `${VARIABLE}` references name (here from your `.env` file), or the check rep
 as missing:
 
 ```bash manual
-docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.6.0 \
+docker run --rm --env-file .env -v ./servers.yaml:/etc/mydba/servers.yaml:ro ghcr.io/philmcc/mydba:1.7.0 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 

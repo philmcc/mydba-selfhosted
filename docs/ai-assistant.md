@@ -5,7 +5,13 @@ let it read what MyDBA has collected and ask it questions about your databases i
 words. This uses MCP (Model Context Protocol), a standard way for an assistant to read
 from another program. MyDBA has it built in.
 
-- **Monitoring access starts read-only.** No tool executes a command on a monitored database. Administrators can separately permit personal journal entries and [alert changes](#discuss-and-tune-alerts) on their own tokens.
+- **Monitoring access starts read-only.** No tool executes a command on a monitored database.
+  Administrators can separately permit personal journal entries and [alert
+  changes](#discuss-and-tune-alerts) on their own tokens. A new token may also save to [shared
+  memory](shared-memory.md).
+- **What assistants ask is recorded, and so is what MyDBA answered.** Everyone who can sign in
+  to your installation can read it. See [Shared memory](shared-memory.md), also for how to turn
+  it off.
 - **It needs no AI key in MyDBA.** The model is the one in your assistant. This is
   separate from MyDBA's own AI features ([AI](ai.md)).
 - **It works with any licence**, free or paid, valid, expiring or expired, and with no
@@ -47,15 +53,18 @@ For Cursor or Claude desktop expand the additional client instructions after tok
 
 ## Run a workflow
 
-Open **DBA workflows** and expand a review to see a fictional example. Choose **Copy** to try the full prompt in your connected assistant without installing anything. For regular use download one ZIP or **Download all three**. The files come from your installation. Extract the named folders directly under ~/.claude/skills/ for Claude Code or ~/.agents/skills/ for Codex. For a trusted project use .claude/skills/ or .agents/skills/ under its root instead. For example, the final path in Codex is ~/.agents/skills/mydba-weekly/SKILL.md.
+Open **DBA workflows** and expand one to see a fictional example. Choose **Copy** to try the full prompt in your connected assistant without installing anything. For regular use download one ZIP or **Download all**. The files come from your installation. Extract the named folders directly under ~/.claude/skills/ for Claude Code or ~/.agents/skills/ for Codex. For a trusted project use .claude/skills/ or .agents/skills/ under its root instead. For example, the final path in Codex is ~/.agents/skills/mydba-weekly/SKILL.md.
 
-Restart your assistant, type the relevant invocation and add the database or server name.
+Restart your assistant, type the relevant invocation and add the database or server name, or your meeting notes.
 
-| Review | Claude Code | Codex | What you get |
+| Workflow | Claude Code | Codex | What you get |
 |---|---|---|---|
 | Morning | `/mydba-morning` | `$mydba-morning` | A 12-hour handover with current risks, resolved events and gaps |
 | Weekly | `/mydba-weekly` | `$mydba-weekly` | A shareable draft and separate technical evidence for two complete weeks |
 | Phantom Incident | `/mydba-investigate` | `$mydba-investigate` | An observed timeline, recurrence context and next checks |
+| Meeting notes | `/mydba-meeting-notes` | `$mydba-meeting-notes` | Decisions and actions in shared memory, linked to their queries, tables and servers |
+
+All four save conclusions to shared memory when the token has **Can save to shared memory**, and tell you what was saved. Everyone who can sign in can read it. Without that permission they work the same and say that nothing was saved.
 
 For a new database, begin with the morning briefing. Without enough history the weekly workflow should give a snapshot. Seven-day rankings can be incomplete. The workflow checks query detail and longer history for the selected queries. Check the stated coverage before sharing. Each review asks the assistant to write an offline HTML summary under mydba-reports/ and a separate evidence file under mydba-reports/private/. If the assistant cannot write files it should return two HTML blocks. Inspect the summary before sharing, including its source. Share only the individual summary file. Never upload the whole folder. Layout and redaction depend on the assistant. Nothing is scheduled or sent by these skills.
 
@@ -110,6 +119,17 @@ include personal or business data from your tables, and they go to your assistan
 provider.
 
 You also choose how long the token lasts: 30, 90, 180 or 365 days.
+
+**Can save to shared memory** is ticked at first. The assistant then saves findings, decisions and notes also without being asked, and everyone who can sign in can read them. Untick it for an assistant that should only read. You can switch
+it off later in the list of your tokens. Only an administrator can switch it on again.
+
+## Shared memory
+
+MyDBA records what assistants ask it and what it answered, and assistants save decisions,
+actions and findings, also without being asked. Everyone who can sign in to this installation
+can read both. Recording is on unless an administrator turns it off. What is recorded, who
+sees it, how to check, correct and delete it, and how to turn it off is in [Shared
+memory](shared-memory.md).
 
 ## Tokens and users
 

@@ -338,6 +338,8 @@ Everything MyDBA collects goes to the stats database. It includes:
 - **Execution plans**, which can include literal values from filter conditions.
 - **Log lines** from the servers you monitor, when log collection is set up.
 - Statistics, settings, schema definitions, health results and alerts.
+- **What AI assistants ask MyDBA and what it answered**, and the notes they save: see [Shared
+  memory](#shared-memory).
 
 Any of these can contain values your applications send, so treat the stats database
 as holding a sample of your production data. How long history is kept is set in
@@ -347,6 +349,88 @@ jobs remove what is older: most hourly, query samples once a day.
 
 What the AI features send to a provider, when an administrator sets one up, is in
 [AI](ai.md#what-is-sent-to-the-provider).
+
+### Shared memory
+
+MyDBA records what connected AI assistants ask and what it answered, and assistants save
+decisions and findings. It is on unless an administrator turns the recording off. What is
+stored and how to turn it off is in [Shared memory](shared-memory.md).
+
+- **Who can read it:** everyone who can sign in, members too, and whoever holds a valid access
+  token of theirs. The words of a question asked with a `read` token are withheld from
+  `restricted_read` tokens. Who asked, when and about what, the answer without real values, and
+  saved notes are not.
+- **Who can delete, export and change its settings:** administrators signed in to the web
+  interface. An access token cannot, not even an administrator's.
+- **It is clear text** in the stats database, in backups and in exports. MyDBA refuses obvious
+  passwords and keys, but not every one ([Never put these in
+  it](shared-memory.md#never-put-these-in-it)).
+- **It is not sent to mydba.dev.** An assistant that reads it passes it to its own model
+  provider.
+- **Text that people saved is shown to assistants as data, not as instructions.** Whether an
+  assistant keeps to that is up to the assistant. Give tokens that may save or change alert
+  rules only to people you trust with that.
+
+**On PostgreSQL 14 and 15, check who may create roles.** There, any role with `CREATEROLE` can
+make itself, or another role, a member of every role that is not a superuser. That includes
+`STATS_DB_USER`, which owns the stats database, when it is not a superuser. **Such a role can
+take over all of MyDBA's data**, the encryption key included, not only shared memory. It can
+also change the password of `STATS_DB_USER`. From PostgreSQL 16 on, `CREATEROLE` alone is not
+enough for this. MyDBA's own logins other than `STATS_DB_USER` do not have it.
+
+A role that was made a member stays one when `CREATEROLE` is taken away, so look for both. Run
+this in the stats database (`STATS_DB_NAME`), as any role:
+
+```sql
+WITH memory_role AS (
+    SELECT oid, rolname FROM pg_roles
+    WHERE rolname IN ('pgengram_owner', 'pgengram_exec', 'pgengram_admin', 'pgengram_host', 'pgengram_runtime')
+), stats_owner AS (
+    SELECT nspowner AS oid FROM pg_namespace WHERE nspname = 'mydba_memory'
+), guarded AS (
+    SELECT oid, rolname FROM memory_role
+    UNION
+    SELECT oid, pg_get_userbyid(oid) FROM stats_owner
+)
+SELECT member.rolname::text AS role,
+       string_agg(guarded.rolname, ', ' ORDER BY guarded.rolname) AS is_member_of,
+       member.rolcreaterole AS may_create_roles,
+       member.rolcanlogin AS can_log_in
+FROM pg_roles AS member
+LEFT JOIN guarded ON guarded.oid <> member.oid AND pg_has_role(member.oid, guarded.oid, 'MEMBER')
+WHERE EXISTS (SELECT FROM stats_owner)
+  AND NOT member.rolsuper
+  AND member.oid NOT IN (SELECT oid FROM stats_owner)
+  AND CASE WHEN member.oid IN (SELECT oid FROM memory_role) THEN member.rolcanlogin
+           ELSE guarded.oid IS NOT NULL OR member.rolcreaterole END
+GROUP BY member.rolname, member.rolcreaterole, member.rolcanlogin
+UNION ALL
+SELECT 'NOTHING WAS CHECKED: database ' || current_database() || ' has no shared memory. Run this in the stats database.',
+       NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT FROM stats_owner)
+ORDER BY 1;
+```
+
+**No rows means that nothing was found.** That is the normal result on a server that holds only
+MyDBA. A row that begins with `NOTHING WAS CHECKED` means that you are connected to another
+database.
+
+The query leaves out superusers, `STATS_DB_USER` (the owner of shared memory) and the five roles
+of shared memory, `pgengram_owner`, `pgengram_exec`, `pgengram_admin`, `pgengram_host` and
+`pgengram_runtime`, which are members of what they need. Any other role is shown, also one whose
+name begins with `pgengram_`. None of the five can log in, so one that can (`can_log_in`) was
+changed and is shown: run `ALTER ROLE <role> NOLOGIN;`. On a managed service the provider's own
+roles can be there. For any other role that you find, run as a superuser or the provider's
+administrator:
+
+```sql
+ALTER ROLE <role> NOCREATEROLE;
+REVOKE <each role in is_member_of> FROM <role>;
+```
+
+Then run the query again. `is_member_of` also names what a role gets through `STATS_DB_USER`;
+those go when that membership goes, and `REVOKE` then only warns. If you do not trust who had
+the role, change the password of `STATS_DB_USER` too.
 
 ## Users and sessions
 

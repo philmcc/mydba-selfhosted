@@ -419,7 +419,7 @@ mkdir -p secrets && printf 'stand-in\n' > secrets/orders-prod-monitor
 printf 'SHARED_PG_MONITOR_PASSWORD=stand-in\n' > check.env
 docker run --rm --env-file check.env \
     -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.6.0 \
+    -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.7.0 \
     mydba-admin servers check --offline /etc/mydba/servers.yaml
 ```
 
@@ -623,7 +623,7 @@ without ever handling a password.
 
    ```bash manual
    docker run --rm --env-file check.env -v ./servers.yaml:/etc/mydba/servers.yaml:ro \
-       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.6.0 \
+       -v ./secrets:/run/secrets:ro ghcr.io/philmcc/mydba:1.7.0 \
        mydba-admin servers check --offline /etc/mydba/servers.yaml --json
    ```
 

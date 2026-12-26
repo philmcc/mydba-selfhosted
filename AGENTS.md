@@ -542,6 +542,7 @@ Next step: Sign in, add your first server: docs/first-steps.md
 Without a licence one database on one server is collected; install one in Settings → License to monitor more.
 To keep servers in a file in Git instead of adding them by hand: docs/servers-file.md
 Connect for Free in Settings → License → Connect to mydba.dev (docs/licensing.md).
+What AI assistants ask MyDBA is recorded, and everyone who can sign in can read it. How to turn it off: docs/shared-memory.md.
 After signing in, remove the administrator password from where it is stored
 (docs/install-docker-compose.md step 4, docs/install-kubernetes.md step 6, or
 docs/install-ecs.md step 5): MyDBA keeps it in the stats database.
