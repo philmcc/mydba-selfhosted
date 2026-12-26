@@ -1,5 +1,38 @@
 # Upgrading
 
+How to move a running MyDBA installation to a newer version, what happens while it
+upgrades, and how to go back if you need to.
+
+## Do this first
+
+These apply when you upgrade from 1.6.0 or older to 1.7.0 or later, which has [shared
+memory](shared-memory.md).
+
+1. **Check your own backup script now.** If you back up the stats database with a script of
+   your own:
+   - **It must run `pg_dump` as `STATS_DB_USER` or as a superuser.** With another role
+     `pg_dump` fails, or it succeeds and **silently leaves out shared memory and more**.
+   - **When it runs as `STATS_DB_USER`, add `--enable-row-security`.** Without it every backup
+     after the upgrade fails with `query would be affected by row-level security policy` and
+     leaves no usable file. A superuser's backup works with and without it. The option does no
+     harm before the upgrade.
+   - **Never add the option to make a backup by another role work.** Change the role instead.
+
+   The commands in [Backup and restore](backup-and-restore.md#steps) do it right. After the
+   upgrade, [check that a backup holds shared
+   memory](backup-and-restore.md#check-that-a-backup-holds-shared-memory).
+2. **Decide about the recording.** After the upgrade MyDBA records what AI assistants ask it
+   and what it answered, and **everyone who can sign in can see it**. It is on, also for the
+   access tokens you already have. [Shared memory](shared-memory.md) says what is recorded. To
+   turn it off, an administrator opens **Settings** after the upgrade and unticks **Record what
+   assistants ask and what MyDBA answers** on the card **Shared memory**. To have nothing
+   recorded even for a moment, before the upgrade untick **Allow MCP access for this
+   organisation** in **Settings → AI assistant access (MCP)**, turn the recording off after the
+   upgrade, and tick it again. MyDBA's own log of tool calls, which has no questions or
+   answers, goes on ([Shared memory](shared-memory.md#what-is-recorded-by-itself)).
+3. **Take a backup just before the upgrade.** It is the only way back: 1.6.0 does not start on
+   an upgraded database ([Going back](#going-back)).
+
 ## Check an existing offline licence before upgrading
 
 Version 1.6.0 uses a new signing key and accepts only the previously verified offline files from the old issuer. Check your file before migrating. Keep the current image, original
@@ -43,16 +76,13 @@ and matching image together. Rotate the old signing key before restoring access.
 Reconcile disabled users and personal tokens with changes since the backup. Once
 new writes have occurred, restoring will lose them. Prefer a forward fix then.
 
-How to move a running MyDBA installation to a newer version, what happens while it
-upgrades, and how to go back if you need to.
-
 ## What you need
 
 - **A backup of the stats database taken just before the upgrade**
   ([Backup and restore](backup-and-restore.md#steps)). An upgrade changes the stats
   database, and restoring that backup is the only way back to the version you are
   leaving ([Going back](#going-back)).
-- **The new image**, with its version: `ghcr.io/philmcc/mydba:1.6.0` for the version these guides
+- **The new image**, with its version: `ghcr.io/philmcc/mydba:1.7.0` for the version these guides
   ship with. Never use a tag without a version.
 - **The release notes** of every version between yours and the new one
   ([Release notes](release-notes.md)). They say what changes, and anything to do before
@@ -63,7 +93,7 @@ upgrades, and how to go back if you need to.
 
 ### The image name from 1.3.0
 
-From 1.3.0 the image is published under a new name: `ghcr.io/philmcc/mydba:1.6.0` (the name ends in
+From 1.3.0 the image is published under a new name: `ghcr.io/philmcc/mydba:1.7.0` (the name ends in
 `/mydba`). 1.2.0 and earlier stay under the old name, which ends in
 `/dbtuner-selfhosted`; nothing newer is published there. If your installation runs an
 image whose name ends in `/dbtuner-selfhosted`, change the whole reference to the new
@@ -100,7 +130,8 @@ The commands are for the Docker Compose install. Run them in the directory holdi
 `compose.yml` and `.env`. For Kubernetes and Amazon ECS see
 [Kubernetes and Amazon ECS](#kubernetes-and-amazon-ecs).
 
-1. Back up the stats database ([Backup and restore](backup-and-restore.md#steps)).
+1. Back up the stats database ([Backup and restore](backup-and-restore.md#steps)). If you
+   have a backup script of your own, change it first ([Do this first](#do-this-first)).
 
 2. Ask the new image what it will do, without changing anything. This runs the new
    image once, with your settings and on your MyDBA's network, so it reaches the
@@ -108,7 +139,7 @@ The commands are for the Docker Compose install. Run them in the directory holdi
    `pre-upgrade.json`:
 
    ```bash doctest group=upgrade
-   MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0 docker compose run --rm --no-deps -T mydba mydba-selfcheck --pre-upgrade > pre-upgrade.json
+   MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.7.0 docker compose run --rm --no-deps -T mydba mydba-selfcheck --pre-upgrade > pre-upgrade.json
    jq '{safe_to_upgrade, pending_count, image_version, last_applied_migration}' pre-upgrade.json
    # expect: "safe_to_upgrade": true
    ```
@@ -123,7 +154,7 @@ The commands are for the Docker Compose install. Run them in the directory holdi
 
    Outside Docker Compose, see [Kubernetes and Amazon ECS](#kubernetes-and-amazon-ecs);
    on any machine with Docker, the same check is
-   `docker run --rm --env-file <file with the STATS_DB_ settings> ghcr.io/philmcc/mydba:1.6.0 mydba-selfcheck --pre-upgrade`.
+   `docker run --rm --env-file <file with the STATS_DB_ settings> ghcr.io/philmcc/mydba:1.7.0 mydba-selfcheck --pre-upgrade`.
    It needs a network from which the stats database can be reached: when the database
    is reached through a Docker network, add `--network <that network>`, or it reports
    the database as unreachable. `docker run --env-file` reads each value literally, so a
@@ -133,7 +164,7 @@ The commands are for the Docker Compose install. Run them in the directory holdi
    as `.env.bak`, which still names the version you are leaving:
 
    ```bash doctest group=upgrade
-   sed -i.bak 's|^MYDBA_IMAGE=.*|MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0|' .env
+   sed -i.bak 's|^MYDBA_IMAGE=.*|MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.7.0|' .env
    grep '^MYDBA_IMAGE=' .env
    # expect: MYDBA_IMAGE=
    ```
@@ -229,16 +260,17 @@ So the only way back is the backup you took before the upgrade:
    ([Restoring](backup-and-restore.md#restoring)), from a new directory next to the
    backup, as that section says, not from the installation directory. The `.env` saved
    with the backup names the old image, so the preparation start and the restored
-   installation both run the old version. In step 3 of the restore, set
+   installation both run the old version. In a new shell, set `STATS_DB_MAJOR_VERSION` first
+   ([What you need](backup-and-restore.md#what-you-need)). In step 3 of the restore, set
    `replace_installation` to your installation's ID.
 3. Data collected since the upgrade is lost: it was in the database you replaced.
 
-What has been tested: that restore procedure onto the original server, run with the image
-these guides ship with. What has not: the same with an older image doing the preparation
-start. Older images have their own requirements for it; 1.2.0-rc.5, for example, sets
-the encryption key as a database default on every start and stops unless `STATS_DB_USER`
-is a superuser (from its start-up script; 1.2.0-rc.6 and later do that only for a
-superuser).
+What has been tested: that restore procedure onto the original server, run with the image these
+guides ship with, and with 1.6.0, going back to it from an upgrade to a version with shared
+memory. What has not: the same with an image older than 1.6.0 doing the preparation start.
+Older images have their own requirements for it; 1.2.0-rc.5, for example, sets the encryption
+key as a database default on every start and stops unless `STATS_DB_USER` is a superuser (from
+its start-up script; 1.2.0-rc.6 and later do that only for a superuser).
 
 Images released before the version these guides ship with do not have this check: 1.1.0 and
 1.2.0-rc.1 to rc.5 (checked on the images) and rc.6 to rc.8 (checked in the source they
@@ -282,7 +314,7 @@ upgrade.
 
    ```bash doctest group=k8s-upgrade
    kubectl -n "$MYDBA_NAMESPACE" get deployment mydba -o json \
-     | jq --arg image 'ghcr.io/philmcc/mydba:1.6.0' '{apiVersion: "v1", kind: "Pod", metadata: {name: "mydba-pre-upgrade"}, spec: {restartPolicy: "Never", containers: [{name: "pre-upgrade", image: $image, imagePullPolicy: "IfNotPresent", command: ["sleep", "600"], envFrom: (.spec.template.spec.containers[0].envFrom // []), env: (.spec.template.spec.containers[0].env // [])}]}}' \
+     | jq --arg image 'ghcr.io/philmcc/mydba:1.7.0' '{apiVersion: "v1", kind: "Pod", metadata: {name: "mydba-pre-upgrade"}, spec: {restartPolicy: "Never", containers: [{name: "pre-upgrade", image: $image, imagePullPolicy: "IfNotPresent", command: ["sleep", "600"], envFrom: (.spec.template.spec.containers[0].envFrom // []), env: (.spec.template.spec.containers[0].env // [])}]}}' \
      | kubectl -n "$MYDBA_NAMESPACE" apply -f -
    kubectl -n "$MYDBA_NAMESPACE" wait --for=condition=Ready pod/mydba-pre-upgrade --timeout=300s
    kubectl -n "$MYDBA_NAMESPACE" exec mydba-pre-upgrade -- mydba-selfcheck --pre-upgrade > pre-upgrade.json
@@ -340,7 +372,7 @@ These commands have not been run: they need an AWS account.
    STATS_DB_PASSWORD="$(aws secretsmanager get-secret-value --secret-id mydba/stats-db-password --query SecretString --output text)"
    export STATS_DB_PASSWORD
    docker run --rm -e STATS_DB_HOST -e STATS_DB_PORT -e STATS_DB_NAME -e STATS_DB_USER -e STATS_DB_PASSWORD -e STATS_DB_SSLMODE \
-       ghcr.io/philmcc/mydba:1.6.0 mydba-selfcheck --pre-upgrade > pre-upgrade.json
+       ghcr.io/philmcc/mydba:1.7.0 mydba-selfcheck --pre-upgrade > pre-upgrade.json
    jq '{safe_to_upgrade, pending_count, image_version, last_applied_migration}' pre-upgrade.json
    ```
 

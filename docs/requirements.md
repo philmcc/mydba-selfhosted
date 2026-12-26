@@ -30,15 +30,18 @@ CREATE DATABASE mydba_stats OWNER mydba_stats;
 
 On first start MyDBA creates these roles with the role you give it: `authenticator`,
 `authenticated`, `web_anon`, `collector_role`, `collector_writer`, `webhook_service`,
-`mcp_service` and `ai_service`, and, when it can, `mydba_statsdb_monitor` (the role it
-uses to monitor the stats database itself). Role names are shared by every database on a PostgreSQL
-server, so do not use a server where other software already uses these names: a
-server that already runs PostgREST, Supabase or anything else with roles of those
-names must not be used, because MyDBA would grant to those roles and set their
-passwords, breaking the software that uses them. When any of these roles already
-exists, MyDBA's first start stops and names them instead. If they are left on the
-server by a MyDBA installation you removed, set `MYDBA_ADOPT_EXISTING_ROLES=true` for
-the first start of the new one ([Configuration](configuration.md#optional)).
+`mcp_service` and `ai_service`, and, when it can, `mydba_statsdb_monitor` (the role it uses to
+monitor the stats database itself). For [shared memory](shared-memory.md) it also creates
+`pgengram_owner`, `pgengram_exec`, `pgengram_admin`, `pgengram_host` and `pgengram_runtime`;
+nobody can sign in with these. If it cannot create or use them, MyDBA works without shared
+memory and shows an administrator the reason in Settings. Role names are shared by every
+database on a PostgreSQL server, so do not use a server where other software already uses these
+names: a server that already runs PostgREST, Supabase or anything else with roles of those
+names must not be used, because MyDBA would grant to those roles and set their passwords,
+breaking the software that uses them. When any of these roles already exists, MyDBA's first
+start stops and names them instead. If they are left on the server by a MyDBA installation you
+removed, set `MYDBA_ADOPT_EXISTING_ROLES=true` for the first start of the new one
+([Configuration](configuration.md#optional)).
 
 The stats database must be reached directly, not through a connection pooler such as
 PgBouncer or Amazon RDS Proxy: MyDBA's connections pass a setting in the connection

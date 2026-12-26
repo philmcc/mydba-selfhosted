@@ -1,5 +1,11 @@
 # Backup and restore
 
+**Do you back up with a script of your own?** Run its `pg_dump` as a superuser, or as
+`STATS_DB_USER` with `--enable-row-security`, which is needed from the first version with
+[shared memory](shared-memory.md) on. With another role the backup fails, or **succeeds and
+silently leaves out shared memory and more** ([Steps](#steps), step 1). You can [check a
+backup](#check-that-a-backup-holds-shared-memory) that you already have.
+
 What to back up so that a MyDBA installation can be rebuilt, how to restore it, and
 how to reclaim disk space in the stats database.
 
@@ -9,11 +15,22 @@ how to reclaim disk space in the stats database.
   `.env`). For Kubernetes and Amazon ECS, see [On Kubernetes](#on-kubernetes) and
   [On Amazon ECS](#on-amazon-ecs): the steps are the same, with each platform's
   commands.
-- The PostgreSQL client image matching your stats database server: `postgres:<major
-  version>`, for example `postgres:18`. `pg_dump` must be at least the server's version
-  (an older one refuses a newer server); the client tools inside the MyDBA image are
-  older, so the commands below run them from that image instead. The examples use
-  `postgres:18`.
+- **The major version of your stats database server**, 14 to 18. The commands below run the
+  client tools from the PostgreSQL image of that version (`postgres:<major version>`), because
+  those inside the MyDBA image can be older, and `pg_dump` refuses a server newer than itself. A
+  newer one is wrong too: `pg_restore` 17 and later stops on PostgreSQL 14 to 16 with
+  `unrecognized configuration parameter "transaction_timeout"`. Set the version once in the shell
+  you work in, before anything else on this page. In a new shell, set it again; if it is missing,
+  the commands stop and say so:
+
+  ```bash manual
+  export STATS_DB_MAJOR_VERSION=18
+  ```
+
+  If you do not know it, set `18`, define the helper below and run
+  `stats_db psql -X -tAc 'SHOW server_version'`, which works with every version. Then set the
+  number before the first dot. When you restore onto another server, set the version of that one:
+  it must not be older than the server the backup came from.
 - A place for the backup that only you can read. **The backup is a secret** (see below).
 
 The commands below reach the stats database the way MyDBA does: they run the client
@@ -23,7 +40,7 @@ helper in the shell you work in; each group of steps below starts by defining it
 
 ```bash manual
 stats_db() {
-    MYDBA_IMAGE=postgres:18 docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
+    MYDBA_IMAGE="postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
         'export PGHOST="$STATS_DB_HOST" PGPORT="${STATS_DB_PORT:-5432}" PGDATABASE="$STATS_DB_NAME" PGUSER="$STATS_DB_USER" PGPASSWORD="$STATS_DB_PASSWORD" PGSSLMODE="${STATS_DB_SSLMODE:-prefer}" PGSSLROOTCERT="${STATS_DB_SSLROOTCERT:-}"; exec "$@"' sh "$@"
 }
 ```
@@ -35,23 +52,24 @@ the database `.env` names: the one this MyDBA uses, or will use.
 
 | Item | Where it is | What you lose without it |
 |---|---|---|
-| The stats database | Your PostgreSQL server (`STATS_DB_NAME`) | Everything: the history of every server, your settings, users and their passwords, the servers you monitor and their stored passwords, alert channels, the installation ID, the installed licence, and the encryption key, session-signing secret and collector API key MyDBA generated. Without it the installation cannot be rebuilt. |
+| The stats database | Your PostgreSQL server (`STATS_DB_NAME`) | Everything: the history of every server, your settings, users and their passwords, the servers you monitor and their stored passwords, alert channels, what assistants saved and what MyDBA recorded in [shared memory](shared-memory.md), the installation ID, the installed licence, and the encryption key, session-signing secret and collector API key MyDBA generated. Without it the installation cannot be rebuilt. |
 | `.env` (or your Kubernetes or ECS settings) | The installation directory | The settings you chose (`PUBLIC_BASE_URL`, TLS, `ORGANIZATION_NAME`, the image version). You write them again by hand; the stats database's address and password change anyway when you restore to another server. Nothing stored in the database is lost. |
 | Files you mount: a licence (`LICENSE_FILE`), TLS certificate and key, the stats database's CA certificate | Where you keep them | A mounted file that is missing stops the container. A licence installed or mounted before the backup is also stored in the database and comes back with it. |
 | The `mydba-collector-state` Docker volume | Docker, named after the installation directory | The built-in collector's last counters and its own ID. Without it the collector starts with a new ID (seen in the restore test) and keeps collecting. Its next collection of per-query statistics has no previous counters to compare with, so the time since its last collection before the backup is missing from the per-query history (from how the collector works, not observed). Nothing else: everything else is in the stats database. |
 
-**The dump is a secret.** MyDBA keeps its installation encryption key, its session
-signing secret and its collector API key as rows in the stats database
-([Secrets](security.md#secrets)), and every stored password of the servers you monitor
-is encrypted with that key. Whoever holds the dump holds all of them. Store, copy and
-delete it as you would a password: readable by you only, encrypted where it leaves
-the machine.
+**The dump is a secret.** MyDBA keeps its installation encryption key, its session signing
+secret and its collector API key as rows in the stats database
+([Secrets](security.md#secrets)), and every stored password of the servers you monitor is
+encrypted with that key. Whoever holds the dump holds all of them, and everything in shared
+memory as clear text. Store, copy and delete it as you would a password: readable by you only,
+encrypted where it leaves the machine.
 
 **`pg_dump` does not carry roles.** MyDBA's own roles are server-wide, not part of the
 database: `authenticator`, `authenticated`, `web_anon`, `collector_role`,
 `collector_writer`, `webhook_service`, `mcp_service`, `ai_service` and, where the stats
-role may grant `pg_monitor`, `mydba_statsdb_monitor`, with their memberships of one
-another. On a new PostgreSQL server none of them exist. The restore below creates them
+role may grant `pg_monitor`, `mydba_statsdb_monitor`, and shared memory's `pgengram_owner`,
+`pgengram_exec`, `pgengram_admin`, `pgengram_host` and `pgengram_runtime`, with their
+memberships of one another. On a new PostgreSQL server none of them exist. The restore below creates them
 first, with one start of MyDBA against the empty database.
 
 ## Steps
@@ -63,18 +81,30 @@ next to it, `../mydba-backup-<date and time>`, readable by you only.
 
    ```bash doctest group=backup
    stats_db() {
-       MYDBA_IMAGE=postgres:18 docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
+       MYDBA_IMAGE="postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
            'export PGHOST="$STATS_DB_HOST" PGPORT="${STATS_DB_PORT:-5432}" PGDATABASE="$STATS_DB_NAME" PGUSER="$STATS_DB_USER" PGPASSWORD="$STATS_DB_PASSWORD" PGSSLMODE="${STATS_DB_SSLMODE:-prefer}" PGSSLROOTCERT="${STATS_DB_SSLROOTCERT:-}"; exec "$@"' sh "$@"
    }
    backup_directory="../mydba-backup-$(date -u +%Y%m%dT%H%M%SZ)"
    mkdir -m 700 "$backup_directory"
-   stats_db pg_dump --format=custom > "$backup_directory/mydba-stats.dump"
+   stats_db pg_dump --format=custom --enable-row-security > "$backup_directory/mydba-stats.dump"
    stats_db pg_restore --list < "$backup_directory/mydba-stats.dump" | grep "Format:"
    # expect: Format: CUSTOM
    ```
 
    `--format=custom` is the format `pg_restore` reads; listing the file proves it can be
    read back.
+
+   `--enable-row-security` is needed from the first version with shared memory. Without it,
+   `pg_dump` stops with `query would be affected by row-level security policy` and **leaves no
+   usable backup**, so add it to any backup script of your own when you upgrade. The dump is
+   complete with it: `STATS_DB_USER` may read every row that MyDBA writes. Run it as that role
+   or as a superuser. With another role, also one that may read every table
+   (`pg_read_all_data`), `pg_dump` fails, or with this option it can end without an error
+   although rows are missing: all of shared memory, and rows of other tables such as the users
+   and the monitored servers. Only a role that also has `BYPASSRLS` gets everything. (On
+   PostgreSQL 14 and 15 one kind of row is hidden from `STATS_DB_USER`: facts older than 90
+   days that the memory component extracted from a recorded session. MyDBA never writes any; a
+   superuser's dump would have them.) It does no harm with older versions.
 
 2. Keep the settings with it:
 
@@ -162,7 +192,7 @@ server, so the two would take over each other's logins.
 
    ```bash doctest group=restore
    stats_db() {
-       MYDBA_IMAGE=postgres:18 docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
+       MYDBA_IMAGE="postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
            'export PGHOST="$STATS_DB_HOST" PGPORT="${STATS_DB_PORT:-5432}" PGDATABASE="$STATS_DB_NAME" PGUSER="$STATS_DB_USER" PGPASSWORD="$STATS_DB_PASSWORD" PGSSLMODE="${STATS_DB_SSLMODE:-prefer}" PGSSLROOTCERT="${STATS_DB_SSLROOTCERT:-}"; exec "$@"' sh "$@"
    }
    rm -f .restore-target-checked
@@ -226,12 +256,30 @@ server, so the two would take over each other's logins.
    replace_installation=<the installation ID shown>
    ```
 
-4. Empty the target database. **This deletes everything the stats role owns in it.** It
-   runs only after step 3 passed in this directory, and only on the database step 3
-   checked: in the same database session that deletes, it reads the target again (the
-   connection settings in `.env`, the server, the database and what it holds) and
-   compares it with what step 3 recorded. If anything differs, for example `.env` was
-   edited since, it deletes nothing and stops.
+4. Empty the target database. **This deletes everything the stats role owns in it, and
+   shared memory, which has roles of its own.** It runs only after step 3 passed in this
+   directory, and only on the database step 3 checked: in the same database session that
+   deletes, it reads the target again (the connection settings in `.env`, the server, the
+   database and what it holds) and compares it with what step 3 recorded. If anything
+   differs, for example `.env` was edited since, it deletes nothing and stops. It also
+   stops, before it deletes anything, when the schema `engram` belongs to a memory
+   component that another application installed, or when one of shared memory's schemas
+   belongs to another role. After a restore that failed, it can be run again in the same
+   way.
+
+   MyDBA supports [one installation per server](requirements.md#stats-database). If the
+   server has another MyDBA database with the same stats role all the same, for example a
+   copy, then on PostgreSQL 16 and later its shared memory does not work and its `pg_dump`
+   fails from this step until step 5 has finished: emptying also ends what the stats role
+   granted itself on the whole server. Restarting that MyDBA does not help. If step 5 does
+   not follow, run this in that installation's directory, then restart it:
+
+   ```bash manual
+   stats_db psql -X -v ON_ERROR_STOP=1 -f - <<'SQL'
+   GRANT pgengram_owner, pgengram_exec TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;
+   GRANT pgengram_admin, pgengram_host TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
+   SQL
+   ```
 
    On a same-server restore the installer can leave a schema permission behind
    on PostgreSQL's default public schema. The following transaction removes
@@ -240,7 +288,7 @@ server, so the two would take over each other's logins.
 
    ```bash doctest group=restore
    stats_db() {
-       MYDBA_IMAGE=postgres:18 docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
+       MYDBA_IMAGE="postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
            'export PGHOST="$STATS_DB_HOST" PGPORT="${STATS_DB_PORT:-5432}" PGDATABASE="$STATS_DB_NAME" PGUSER="$STATS_DB_USER" PGPASSWORD="$STATS_DB_PASSWORD" PGSSLMODE="${STATS_DB_SSLMODE:-prefer}" PGSSLROOTCERT="${STATS_DB_SSLROOTCERT:-}"; exec "$@"' sh "$@"
    }
    if [ ! -s .restore-target-checked ]; then
@@ -276,6 +324,36 @@ server, so the two would take over each other's logins.
    SELECT :'target_identity' = :'checked_target' AS target_unchanged \gset
    \if :target_unchanged
    BEGIN;
+   DO $memory$
+   DECLARE
+       mydba_comment constant text := 'Installed by MyDBA for its shared memory.';
+       schema_comment text := (SELECT obj_description(oid, 'pg_namespace') FROM pg_namespace WHERE nspname = 'engram');
+       memory_schema record;
+       other_owners text := (SELECT string_agg(format('%s (%s)', nspname, pg_get_userbyid(nspowner)), ', ') FROM pg_namespace
+           WHERE nspname IN ('engram', 'engram_admin', 'engram_host') AND pg_get_userbyid(nspowner) NOT IN ('pgengram_owner', current_user));
+   BEGIN
+       IF schema_comment IS DISTINCT FROM mydba_comment AND EXISTS (
+           SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'engram' AND c.relname = 'schema_migration'
+       ) THEN
+           RAISE EXCEPTION 'STOP: the schema engram belongs to a memory component that MyDBA did not install. Nothing was deleted.'
+               USING HINT = 'Restore into another database, or remove that component first if nothing uses it.';
+       END IF;
+       IF schema_comment = mydba_comment AND other_owners IS NOT NULL THEN
+           RAISE EXCEPTION 'STOP: schemas of shared memory belong to another role: %. Nothing was deleted.', other_owners
+               USING HINT = 'Run for each, as a superuser or as that role: DROP SCHEMA <schema> CASCADE; then run this step again.';
+       END IF;
+       -- Shared memory's schemas belong to a role of its own, or to this one after a restore.
+       FOR memory_schema IN
+           SELECT nspname AS name, pg_get_userbyid(nspowner) AS owner_name FROM pg_namespace
+           WHERE schema_comment = mydba_comment AND nspname IN ('engram', 'engram_admin', 'engram_host')
+           ORDER BY nspname DESC
+       LOOP
+           EXECUTE format('SET LOCAL ROLE %I', memory_schema.owner_name);
+           EXECUTE format('DROP SCHEMA %I CASCADE', memory_schema.name);
+           RESET ROLE;
+       END LOOP;
+   END
+   $memory$;
    DROP OWNED BY CURRENT_USER;
    CREATE SCHEMA IF NOT EXISTS public;
    \if :has_installation
@@ -320,12 +398,28 @@ server, so the two would take over each other's logins.
 6. Restore the dump over it:
 
    ```bash doctest group=restore
-   stats_db pg_restore --clean --if-exists --no-owner --exit-on-error --dbname=postgresql:// < "$backup_directory/mydba-stats.dump"
+   stats_db psql -X -q -v ON_ERROR_STOP=1 -f - <<'SQL' \
+       && stats_db pg_restore --clean --if-exists --no-owner --exit-on-error --dbname=postgresql:// < "$backup_directory/mydba-stats.dump"
+   SELECT format('GRANT pgengram_owner, pgengram_exec TO %I WITH INHERIT TRUE', current_user)
+   WHERE current_setting('server_version_num')::integer >= 160000 AND to_regrole('pgengram_owner') IS NOT NULL
+     AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
+   SQL
    ```
 
    `--dbname=postgresql://` means the database the helper connects to. `--no-owner`
    makes the role that restores the owner of everything. `--exit-on-error` stops at the
    first error instead of carrying on with a partly restored database.
+
+   Shared memory's objects belong to roles of its own. The first command lets the stats
+   role replace what the preparation start made of them (PostgreSQL 16 and later need
+   that; before 16 it does nothing). When MyDBA starts in step 7, it ends that
+   permission, whatever the backup contains and also if this step stopped halfway, and
+   gives the restored objects back to those roles. If you give up on the restore, start
+   MyDBA once all the same. If the stats role was given that permission by a role whose
+   privileges it does not have, such as a superuser, it cannot end it: shared memory works,
+   and MyDBA's log has the event `memory_schema_permission_remains` with the command to
+   run. Until the start the assistants' memory tools are not available; if
+   they stay so, the reason and what to do are in **Settings → Shared memory**.
 
    One error has a known cause. If the backup was made while `STATS_DB_USER` was a
    superuser, and the target's `STATS_DB_USER` is not, this step can stop with
@@ -360,21 +454,23 @@ why step 2 sets it.
 ### On Kubernetes
 
 The same backup and restore, with `kubectl`. The client tools run in a short-lived pod,
-`mydba-client`, made from the `postgres:18` image with the environment of the `mydba`
-Deployment, so they reach the stats database exactly as MyDBA does, and stream through
+`mydba-client`, made from the PostgreSQL image of your server's version ([What you
+need](#what-you-need)) with the environment of the `mydba` Deployment, so they reach the stats database exactly as MyDBA does, and stream through
 `kubectl exec`. The commands are the same for the plain manifests and for Helm.
 
-What has been run, in a `kind` cluster with the plain manifests: the backup, then a
-restore onto the same server and database (the way back after an upgrade). Not run on
-Kubernetes: a restore onto another server, and a stats database reached with
-`STATS_DB_SSLROOTCERT` (the client pod does not mount the CA file; add the same volume
-to it if you use one).
+What has been run, in a `kind` cluster with the plain manifests: the backup, then a restore
+onto the same server and database (the way back after an upgrade). That was before shared
+memory. The option `--enable-row-security` and the lines about `engram` and `pgengram` have
+since been added and have not been run on Kubernetes; the same SQL has been run with Docker
+Compose. Also not run on Kubernetes: a restore onto another server, and a stats database
+reached with `STATS_DB_SSLROOTCERT` (the client pod does not mount the CA file; add the same
+volume to it if you use one).
 
 Start the client pod and define the helper:
 
 ```bash doctest group=k8s-backup
 kubectl -n "$MYDBA_NAMESPACE" get deployment mydba -o json \
-  | jq '{apiVersion: "v1", kind: "Pod", metadata: {name: "mydba-client"}, spec: {restartPolicy: "Never", containers: [{name: "client", image: "postgres:18", imagePullPolicy: "IfNotPresent", command: ["sleep", "7200"], envFrom: (.spec.template.spec.containers[0].envFrom // []), env: (.spec.template.spec.containers[0].env // [])}]}}' \
+  | jq --arg client_image "postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" '{apiVersion: "v1", kind: "Pod", metadata: {name: "mydba-client"}, spec: {restartPolicy: "Never", containers: [{name: "client", image: $client_image, imagePullPolicy: "IfNotPresent", command: ["sleep", "7200"], envFrom: (.spec.template.spec.containers[0].envFrom // []), env: (.spec.template.spec.containers[0].env // [])}]}}' \
   | kubectl -n "$MYDBA_NAMESPACE" apply -f -
 kubectl -n "$MYDBA_NAMESPACE" wait --for=condition=Ready pod/mydba-client --timeout=300s
 stats_db() {
@@ -391,7 +487,7 @@ password). MyDBA keeps running:
 ```bash doctest group=k8s-backup
 backup_directory="../mydba-backup-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -m 700 "$backup_directory"
-stats_db pg_dump --format=custom > "$backup_directory/mydba-stats.dump"
+stats_db pg_dump --format=custom --enable-row-security > "$backup_directory/mydba-stats.dump"
 stats_db pg_restore --list < "$backup_directory/mydba-stats.dump" | grep "Format:"
 cp -R mydba-k8s "$backup_directory/"
 # expect: Format: CUSTOM
@@ -462,8 +558,9 @@ fi
 # expect: target check passed
 ```
 
-Empty it. **This deletes everything the stats role owns in it**, and only after the check
-passed, on the database it checked:
+Empty it. **This deletes everything the stats role owns in it, and shared memory**, and only
+after the check passed, on the database it checked. (For another MyDBA database on
+the same server, see step 4 of [Restoring](#restoring).)
 
 ```bash doctest group=k8s-backup
 if [ ! -s .restore-target-checked ]; then
@@ -499,6 +596,36 @@ WHERE d.datname = current_database() \gset
 SELECT :'target_identity' = :'checked_target' AS target_unchanged \gset
 \if :target_unchanged
 BEGIN;
+DO $memory$
+DECLARE
+    mydba_comment constant text := 'Installed by MyDBA for its shared memory.';
+    schema_comment text := (SELECT obj_description(oid, 'pg_namespace') FROM pg_namespace WHERE nspname = 'engram');
+    memory_schema record;
+    other_owners text := (SELECT string_agg(format('%s (%s)', nspname, pg_get_userbyid(nspowner)), ', ') FROM pg_namespace
+        WHERE nspname IN ('engram', 'engram_admin', 'engram_host') AND pg_get_userbyid(nspowner) NOT IN ('pgengram_owner', current_user));
+BEGIN
+    IF schema_comment IS DISTINCT FROM mydba_comment AND EXISTS (
+        SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'engram' AND c.relname = 'schema_migration'
+    ) THEN
+        RAISE EXCEPTION 'STOP: the schema engram belongs to a memory component that MyDBA did not install. Nothing was deleted.'
+            USING HINT = 'Restore into another database, or remove that component first if nothing uses it.';
+    END IF;
+    IF schema_comment = mydba_comment AND other_owners IS NOT NULL THEN
+        RAISE EXCEPTION 'STOP: schemas of shared memory belong to another role: %. Nothing was deleted.', other_owners
+            USING HINT = 'Run for each, as a superuser or as that role: DROP SCHEMA <schema> CASCADE; then run this step again.';
+    END IF;
+    -- Shared memory's schemas belong to a role of its own, or to this one after a restore.
+    FOR memory_schema IN
+        SELECT nspname AS name, pg_get_userbyid(nspowner) AS owner_name FROM pg_namespace
+        WHERE schema_comment = mydba_comment AND nspname IN ('engram', 'engram_admin', 'engram_host')
+        ORDER BY nspname DESC
+    LOOP
+        EXECUTE format('SET LOCAL ROLE %I', memory_schema.owner_name);
+        EXECUTE format('DROP SCHEMA %I CASCADE', memory_schema.name);
+        RESET ROLE;
+    END LOOP;
+END
+$memory$;
 DROP OWNED BY CURRENT_USER;
 CREATE SCHEMA IF NOT EXISTS public;
 \if :has_installation
@@ -556,7 +683,12 @@ kubectl -n "$MYDBA_NAMESPACE" get pods -l app.kubernetes.io/name=mydba
 Restore the dump over it:
 
 ```bash doctest group=k8s-backup
-stats_db pg_restore --clean --if-exists --no-owner --exit-on-error --dbname=postgresql:// < "$backup_directory/mydba-stats.dump"
+stats_db psql -X -q -v ON_ERROR_STOP=1 -f - <<'SQL' \
+    && stats_db pg_restore --clean --if-exists --no-owner --exit-on-error --dbname=postgresql:// < "$backup_directory/mydba-stats.dump"
+SELECT format('GRANT pgengram_owner, pgengram_exec TO %I WITH INHERIT TRUE', current_user)
+WHERE current_setting('server_version_num')::integer >= 160000 AND to_regrole('pgengram_owner') IS NOT NULL
+  AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
+SQL
 ```
 
 Take the restore's settings away again, start MyDBA and remove the client pod:
@@ -586,7 +718,8 @@ kubectl -n "$MYDBA_NAMESPACE" exec deploy/mydba -- mydba-selfcheck | jq -r --arg
 These commands have not been run: they need an AWS account. They follow the same steps
 as the Kubernetes ones above. Run them from a machine in the stats database's VPC with
 Docker and the AWS CLI (the stats database is not reachable from outside it). The
-helper runs the `postgres:18` client tools with the connection settings in your shell;
+helper runs the PostgreSQL client tools of your server's version ([What you
+need](#what-you-need)) with the connection settings in your shell;
 set them as the task has them (`my-parameters.json`), with the password read from its
 secret into the environment, never onto a command line:
 
@@ -595,7 +728,8 @@ export PGHOST=<StatsDatabaseHost> PGPORT=5432 PGDATABASE=<StatsDatabaseName> PGU
 PGPASSWORD="$(aws secretsmanager get-secret-value --secret-id mydba/stats-db-password --query SecretString --output text)"
 export PGPASSWORD
 stats_db() {
-    docker run --rm -i -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE postgres:18 "$@"
+    docker run --rm -i -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
+        "postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" "$@"
 }
 CLUSTER=$(aws cloudformation describe-stacks --stack-name mydba \
     --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" --output text)
@@ -609,7 +743,7 @@ keep `my-parameters.json` with the dump:
 ```bash manual
 backup_directory="mydba-backup-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -m 700 "$backup_directory"
-stats_db pg_dump --format=custom > "$backup_directory/mydba-stats.dump"
+stats_db pg_dump --format=custom --enable-row-security > "$backup_directory/mydba-stats.dump"
 stats_db pg_restore --list < "$backup_directory/mydba-stats.dump" | grep "Format:"
 cp my-parameters.json "$backup_directory/"
 ```
@@ -643,7 +777,12 @@ Restore the dump, then set `AdoptExistingRoles` back to `"false"` and
 `AdminPasswordSecretArn` to `""`, update the stack the same way, and start the service:
 
 ```bash manual
-stats_db pg_restore --clean --if-exists --no-owner --exit-on-error --dbname=postgresql:// < "$backup_directory/mydba-stats.dump"
+stats_db psql -X -q -v ON_ERROR_STOP=1 -f - <<'SQL' \
+    && stats_db pg_restore --clean --if-exists --no-owner --exit-on-error --dbname=postgresql:// < "$backup_directory/mydba-stats.dump"
+SELECT format('GRANT pgengram_owner, pgengram_exec TO %I WITH INHERIT TRUE', current_user)
+WHERE current_setting('server_version_num')::integer >= 160000 AND to_regrole('pgengram_owner') IS NOT NULL
+  AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
+SQL
 aws cloudformation update-stack --stack-name mydba \
     --template-body file://deploy/ecs/mydba-ecs.cloudformation.yaml \
     --parameters file://my-parameters.json --capabilities CAPABILITY_IAM
@@ -689,7 +828,9 @@ The steps above work unchanged for a new server, a new host name and a new datab
 name: only `.env` changes, and MyDBA reads the stats database's address from it on every
 start. Keep the stats role's name: a restore under a different role name has not been
 tested, and the dump's default privileges name the original role, so `--exit-on-error`
-may stop on them.
+may stop on them. [Shared memory](shared-memory.md) can then say that it was installed by a
+different database role: set `STATS_DB_USER` back to the original name, or run the commands that
+**Settings → Shared memory** shows, then restart the container.
 
 MyDBA's monitoring of its own stats database moves to the new server only if the new
 `STATS_DB_USER` can grant `pg_monitor` ([Requirements](requirements.md#stats-database)).
@@ -699,6 +840,46 @@ new data; while the old server still answers, the entry may go on reading it ins
 the new one (not tested). Delete it on **Monitoring Targets** (seen when restoring from a superuser
 `STATS_DB_USER` onto a role with `CREATEROLE` only, PostgreSQL 18, with the old server
 gone).
+
+## Shared memory after a restore
+
+**Restoring an older backup brings back everything that was deleted from [shared
+memory](shared-memory.md) since that backup.** It also brings back the settings of that time:
+if the recording was on then, it is on again. After the restore:
+
+1. In **Settings**, on the card **Shared memory**, check **Record what assistants ask and what
+   MyDBA answers**.
+2. Under **What is stored**, delete again what must not be there. The restored list of
+   deletions ends at the time of the backup, so keep a note of your own of what you deleted
+   because it was confidential.
+
+What was saved or recorded after the backup is lost, like everything else in the stats
+database.
+
+## Check that a backup holds shared memory
+
+One table of shared memory always has exactly one row. A backup made by a role that may not see
+the rows lacks it. With the helper `stats_db` from [Steps](#steps) and `backup_directory` set
+to the directory of the backup (or with any `pg_restore` that is at least as new as the
+`pg_dump` that made it):
+
+```bash manual
+stats_db pg_restore --data-only --schema=mydba_memory --table=installation_status --file=- \
+    < "$backup_directory/mydba-stats.dump" | grep -c '^t'
+# expect: 1
+```
+
+`1` means that the role that made the backup could see shared memory. `0` means that shared
+memory is missing, and most likely rows of other tables too: make a new backup as
+`STATS_DB_USER` or a superuser. A backup made before the upgrade to a version with shared
+memory gives `0` as well, and nothing is wrong with it.
+
+For a backup in plain SQL, look at the line after the one that is found. It begins with `t`
+when shared memory is there, and is `\.` when it is missing:
+
+```bash manual
+grep -A1 '^COPY mydba_memory.installation_status ' backup.sql
+```
 
 ## Reclaiming disk space
 
@@ -712,7 +893,7 @@ removable rows. It takes no lock that stops MyDBA, so it can run at any time:
 
 ```bash doctest group=reclaim-space
 stats_db() {
-    MYDBA_IMAGE=postgres:18 docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
+    MYDBA_IMAGE="postgres:${STATS_DB_MAJOR_VERSION:?set it as described under What you need}" docker compose run --rm --no-deps -T --entrypoint sh mydba -c \
         'export PGHOST="$STATS_DB_HOST" PGPORT="${STATS_DB_PORT:-5432}" PGDATABASE="$STATS_DB_NAME" PGUSER="$STATS_DB_USER" PGPASSWORD="$STATS_DB_PASSWORD" PGSSLMODE="${STATS_DB_SSLMODE:-prefer}" PGSSLROOTCERT="${STATS_DB_SSLROOTCERT:-}"; exec "$@"' sh "$@"
 }
 stats_db psql -X -v ON_ERROR_STOP=1 -c 'VACUUM (VERBOSE) public._health_snapshots'

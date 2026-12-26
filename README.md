@@ -32,7 +32,7 @@ From the top of this repository:
 mkdir -p mydba-trial
 cp deploy/docker-compose/compose.eval.yml mydba-trial/compose.yml
 cd mydba-trial
-echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.6.0' > .env
+echo 'MYDBA_IMAGE=ghcr.io/philmcc/mydba:1.7.0' > .env
 docker compose up -d --wait
 # expect: Healthy
 ```
@@ -83,6 +83,7 @@ How licences, the installation ID and licence files work is in
 - [First steps](docs/first-steps.md)
 - [Manage servers from a file](docs/servers-file.md)
 - [Connect your AI assistant](docs/ai-assistant.md)
+- [Shared memory](docs/shared-memory.md)
 - [Licensing](docs/licensing.md)
 - [Upgrading](docs/upgrading.md)
 - [Backup and restore](docs/backup-and-restore.md)
